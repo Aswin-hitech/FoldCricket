@@ -59,20 +59,21 @@ def test_video_call_request_and_accept_in_solo():
     assert room_service.is_voice_signal_authorized(room, p1.id, p2.id) is True
 
 
-def test_cross_team_video_accept_grants_media_consent():
+def test_cross_team_video_call_media_is_open():
     room, p1, p2 = _team_pair()
-    assert room_service.is_voice_signal_authorized(room, p1.id, p2.id) is False
+    # Room-wide audio is open by default, so media is authorized before consent.
+    assert room_service.is_voice_signal_authorized(room, p1.id, p2.id) is True
 
     room_service.request_video_call(room, p1, p2.id)
-    assert room_service.is_voice_signal_authorized(room, p1.id, p2.id) is False
+    assert room_service.is_voice_signal_authorized(room, p1.id, p2.id) is True
 
     accepted, _ = room_service.respond_video_call(room, p2, p1.id, accept=True)
     assert accepted is True
-    # Accepting a cross-team video call opens bidirectional media both ways
+    # After accepting, bidirectional media remains authorized both ways.
     assert room_service.is_voice_signal_authorized(room, p1.id, p2.id) is True
     assert room_service.is_voice_signal_authorized(room, p2.id, p1.id) is True
 
-    # Ending the call stops the pending state but keeps the granted consent
+    # Ending the call stops the pending state but keeps media open.
     room_service.end_video_call(room, p1, p2.id)
     assert room_service.is_voice_signal_authorized(room, p1.id, p2.id) is True
 

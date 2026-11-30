@@ -172,7 +172,7 @@ export const VideoCallPanel: React.FC<VideoCallPanelProps> = ({
           )}
 
           <div className={styles.networkHint}>
-            <span>💡 Better network — better quality. Video calls are supported on laptop devices.</span>
+            <span>💡 Better network — better quality. Visible to everyone in the room.</span>
           </div>
 
           <div className={styles.videoGrid}>

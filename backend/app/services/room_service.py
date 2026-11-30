@@ -1207,14 +1207,20 @@ def get_room_snapshot(room_id: str, requesting_player_id: str = "") -> dict:
 def is_voice_signal_authorized(room_id: str | Any, sender_id: str, target_id: str) -> bool:
     """
     Authoritative server-side validation of WebRTC signaling.
-    Rules:
-    1. Both sender and target must be active members in room_id.
-    2. In SOLO mode: 1v1 communication is always authorized between the two players.
-    3. In TEAM mode:
-       - If sender and target belong to the SAME team:
-         Authorized (private team communication) unless sender explicitly blocked target in allowed_recipients.
-       - If sender and target belong to DIFFERENT teams:
-         Authorized ONLY if mutual cross-team consent has been requested and accepted ('MUTUAL_ACCEPTED').
+
+    Room-wide audio is open by default: every active member may signal every
+    other member, regardless of team, so a match never depends on a manual
+    request/accept dance before anyone can hear each other.
+
+    A sender can still narrow their own audience with an explicit voice_mode
+    (this is the manual "control" layer, applied to teammates and opponents
+    alike):
+      * EVERYONE           – open to the whole room (default)
+      * TEAM_ONLY          – only recipients on the sender's own team
+      * MUTED              – nobody (microphone off)
+      * CUSTOM / SELECTED_PLAYERS – only the listed allowed_recipients
+
+    Self-targeting and non-members are always rejected.
     """
     if hasattr(room_id, "id"):
         room_id = room_id.id
@@ -1231,28 +1237,23 @@ def is_voice_signal_authorized(room_id: str | Any, sender_id: str, target_id: st
     if not sender_mem or not target_mem:
         return False
 
-    # In SOLO mode, bidirectional communication is fully open between the 2 players
-    if room.mode == GameMode.SOLO:
-        return True
+    # Watchers (spectators) are not part of the call. Excluding them keeps the
+    # room audio/video between the players who are actually taking part.
+    if sender_mem.is_spectator or target_mem.is_spectator:
+        return False
 
-    # In TEAM mode:
-    # A. Same team communication (Private Team Audio)
-    if sender_mem.team and sender_mem.team == target_mem.team:
-        mode = getattr(sender_mem, "voice_mode", "EVERYONE")
-        if mode == "MUTED":
-            return False
-        if mode == "SELECTED_PLAYERS":
-            allowed = getattr(sender_mem, "allowed_recipients", [])
-            if target_id not in allowed:
-                return False
-        return True
+    mode = getattr(sender_mem, "voice_mode", "EVERYONE") or "EVERYONE"
 
-    # B. Cross-team communication (Opponents): Requires verified mutual consent
-    status = repo.get_voice_permission(room_id, sender_id, target_id)
-    if status == "MUTUAL_ACCEPTED":
-        return True
+    if mode == "MUTED":
+        return False
+    if mode == "TEAM_ONLY":
+        return bool(sender_mem.team and sender_mem.team == target_mem.team)
+    if mode in ("SELECTED_PLAYERS", "CUSTOM"):
+        allowed = getattr(sender_mem, "allowed_recipients", [])
+        return target_id in allowed
 
-    return False
+    # EVERYONE (and any unknown legacy value): open to the whole room.
+    return True
 
 
 def request_cross_team_voice(room_id: str | Any, sender: Player, target_id: str) -> tuple[dict, str]:

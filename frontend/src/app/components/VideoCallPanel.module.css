@@ -281,9 +281,51 @@
 
 @media (max-width: 600px) {
   .videoPanel {
-    bottom: 64px;
+    top: auto;
     right: 8px;
     left: 8px;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
     width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 120px);
+  }
+
+  .header {
+    padding: 8px 10px;
+  }
+
+  .headerTitle {
+    font-size: 0.85rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Two tiles per row keeps a full team visible without scrolling much. */
+  .videoGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px;
+    max-height: 40dvh;
+  }
+
+  .playerName {
+    max-width: 84px;
+  }
+
+  .controlsBar {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .ctrlBtn {
+    padding: 8px 6px;
+    font-size: 0.76rem;
+  }
+
+  .networkHint {
+    padding: 6px 10px;
+    font-size: 0.72rem;
   }
 }

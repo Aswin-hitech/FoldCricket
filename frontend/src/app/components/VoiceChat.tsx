@@ -20,12 +20,10 @@ import type {
 } from '../../services/types'
 import { VideoCallPanel } from './VideoCallPanel'
 import { stopVoiceSession, voiceSession } from '../../services/voiceSession'
-import { useLaptopDevice } from '../../hooks/useLaptopDevice'
 import styles from './VoiceChat.module.css'
 
 // Master switch for the video surface (camera broadcast, private calls, video
-// panel). It is additionally gated to laptops/desktops so phones and tablets
-// never see a video affordance.
+// panel). Enabled on every device, phones and tablets included.
 const VIDEO_CALLS_ENABLED = true
 
 // The trigger lives inside the room header, which uses backdrop-filter. That
@@ -44,6 +42,7 @@ interface VoiceChatProps {
     player: { id: string; display_name: string }
     team?: 'A' | 'B' | string | null
     is_captain?: boolean
+    is_spectator?: boolean
   }>
   incomingVoiceSignals?: Array<{ id: number; from_player_id: string; signal: unknown; timestamp: number }>
   onSendSignal?: (roomId: string, targetId: string, signal: unknown) => void
@@ -172,9 +171,8 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
   const [permissionError, setPermissionError] = useState<string | null>(null)
   const [isSpeakingLocal, setIsSpeakingLocal] = useState(false)
 
-  // Video is a laptop/desktop-only feature.
-  const isLaptop = useLaptopDevice()
-  const videoEnabled = VIDEO_CALLS_ENABLED && isLaptop
+  // Camera broadcast and private video calls are available on every device.
+  const videoEnabled = VIDEO_CALLS_ENABLED
 
   // Beta video call state: 'off' | broadcast to authorized peers | private 1:1
   const [videoMode, setVideoMode] = useState<'off' | 'broadcast' | 'call'>('off')
@@ -245,6 +243,8 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
   // Identify current player's team
   const myMem = members.find((m) => m.player.id === myPlayerId)
   const myTeam = myMem?.team
+  // Watchers do not take part in the call; the server rejects their signalling.
+  const localIsSpectator = Boolean(myMem?.is_spectator)
 
   // Synchronize external modal trigger if provided
   useEffect(() => {
@@ -253,55 +253,20 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
     }
   }, [isOpenVoiceList])
 
-  // Helper to check if cross-team mutual consent exists between myself and an opponent
-  const isMutualConsentActive = useCallback(
-    (peerId: string): boolean => {
-      if (!isTeamMatch) return true
-      const mem = members.find((m) => m.player.id === peerId)
-      if (mem?.team === myTeam) return true // teammates do not need cross-team mutual consent
-      return voicePermissions.some(
-        (vp) =>
-          vp.status === 'MUTUAL_ACCEPTED' &&
-          ((vp.sender_id === myPlayerId && vp.receiver_id === peerId) ||
-            (vp.sender_id === peerId && vp.receiver_id === myPlayerId))
-      )
-    },
-    [isTeamMatch, members, myTeam, myPlayerId, voicePermissions]
-  )
-
-  // Helper to check if I have sent a pending request to an opponent
-  const isRequestPending = useCallback(
-    (peerId: string): boolean => {
-      return voicePermissions.some(
-        (vp) =>
-          vp.status === 'PENDING_REQUEST' && vp.sender_id === myPlayerId && vp.receiver_id === peerId
-      )
-    },
-    [voicePermissions, myPlayerId]
-  )
-
-  // Can this peer be reached at all (teammate, SOLO opponent, or consented
-  // opponent in a team match)? The server rejects signalling otherwise.
+  // Audio is room-wide: every member can reach every other member by default,
+  // teammates and opponents alike. The server authorizes the whole room, so no
+  // peer is gated behind a request/accept step.
   const isMediaAuthorized = useCallback(
-    (peerId: string): boolean => {
-      if (!isTeamMatch) return true
-      const mem = members.find((m) => m.player.id === peerId)
-      return mem?.team === myTeam || isMutualConsentActive(peerId)
-    },
-    [isTeamMatch, members, myTeam, isMutualConsentActive]
+    (_peerId: string): boolean => true,
+    []
   )
 
-  // Whether my outgoing voice is blocked for this peer. Teammates (and the
-  // SOLO opponent) use the local block list; opponents additionally need
-  // mutual cross-team consent.
+  // Outgoing voice is only blocked by an explicit manual block (the "Block your
+  // voice" control on a specific player), which the server mirrors through the
+  // sender's allow-list.
   const isVoiceBlockedFor = useCallback(
-    (peerId: string, blockedMap: Record<string, boolean>): boolean => {
-      const mem = members.find((m) => m.player.id === peerId)
-      const isOpponent = isTeamMatch && mem?.team !== myTeam
-      if (isOpponent) return !isMutualConsentActive(peerId)
-      return Boolean(blockedMap[peerId])
-    },
-    [isTeamMatch, members, myTeam, isMutualConsentActive]
+    (peerId: string, blockedMap: Record<string, boolean>): boolean => Boolean(blockedMap[peerId]),
+    []
   )
 
   // Apply real-time transport permissions to WebRTC senders
@@ -945,13 +910,12 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
     return () => clearInterval(timer)
   }, [])
 
-  // Establish WebRTC connections once per authorized peer (not once per
-  // snapshot). Cross-team pairs are skipped until mutual consent is granted:
-  // the server rejects their signalling, so negotiating earlier would leave a
-  // dead transport behind and silence the pair after approval.
+  // Establish WebRTC connections once per player in the room (not once per
+  // snapshot). Audio is room-wide, so every non-spectator peer is connected;
+  // watchers are skipped because the server rejects their signalling.
   useEffect(() => {
-    if (!roomId) return
-    const others = members.filter((m) => m.player.id !== myPlayerId)
+    if (!roomId || localIsSpectator) return
+    const others = members.filter((m) => m.player.id !== myPlayerId && !m.is_spectator)
     const peerIds = new Set(others.map((m) => m.player.id))
     Array.from(offeredPeersRef.current).forEach((id) => {
       if (!peerIds.has(id)) offeredPeersRef.current.delete(id)
@@ -994,7 +958,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
       offeredPeersRef.current.add(m.player.id)
       void sendOffer(pc, m.player.id)
     })
-  }, [members, myPlayerId, roomId, onSendSignal, getOrCreatePeerConnection, isMediaAuthorized, destroyPeer, sendOffer])
+  }, [members, myPlayerId, roomId, onSendSignal, getOrCreatePeerConnection, isMediaAuthorized, destroyPeer, sendOffer, localIsSpectator])
 
   // Synchronize master Sound On / Off setting to physical audio playback elements
   useEffect(() => {
@@ -1165,22 +1129,6 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
 
   // Video quality follows the available bandwidth (WebRTC adapts its bitrate),
   // so the network is never a gate: a weaker link simply gets a softer picture.
-
-  // Release the camera if the device stops qualifying as a laptop (e.g. the
-  // window is emulated as a phone) and stop any video surface from lingering.
-  useEffect(() => {
-    if (!videoEnabled && videoMode !== 'off') {
-      stopCameraStream()
-      setVideoMode('off')
-    }
-  }, [videoEnabled, videoMode, stopCameraStream])
-
-  // Phones/tablets never expose the video UI, so decline an invitation instead
-  // of leaving a laptop caller ringing until the 45s timeout.
-  useEffect(() => {
-    if (videoEnabled || !incomingVideoCall || !onRespondVideoCall) return
-    onRespondVideoCall(roomId, incomingVideoCall.from_player_id, false)
-  }, [videoEnabled, incomingVideoCall, onRespondVideoCall, roomId])
 
   const toggleBroadcastCamera = async () => {
     if (videoMode === 'broadcast') {
@@ -1385,15 +1333,13 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
     .filter(([id, state]) => state.is_speaking && id !== myPlayerId)
     .map(([, state]) => state.player_name)
 
-  const otherMembers = members.filter((m) => m.player.id !== myPlayerId)
+  // Watchers join the room but not the call, so they are excluded here and in
+  // the connection loop below.
+  const otherMembers = members.filter((m) => m.player.id !== myPlayerId && !m.is_spectator)
   const teammates = otherMembers.filter((m) => m.team === myTeam)
   const opponents = otherMembers.filter((m) => m.team !== myTeam)
 
-  const blockedCount = otherMembers.filter((m) => {
-    const isOpponent = isTeamMatch && m.team !== myTeam
-    if (isOpponent) return !isMutualConsentActive(m.player.id)
-    return Boolean(blockedRecipients[m.player.id])
-  }).length
+  const blockedCount = otherMembers.filter((m) => Boolean(blockedRecipients[m.player.id])).length
 
   // A private call can be requested from any authorized peer; broadcast mode
   // and private calls share one camera. The network is never a gate: better
@@ -1747,8 +1693,6 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
                 ) : (
                   opponents.map((m) => {
                     const peerId = m.player.id
-                    const isMutual = isMutualConsentActive(peerId)
-                    const isPending = isRequestPending(peerId)
                     const isBlocked = Boolean(blockedRecipients[peerId])
                     const isListeningMuted = Boolean(incomingMutes[peerId])
                     const isSpeaking = voiceStates[peerId]?.is_speaking || false
@@ -1756,7 +1700,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
                     return (
                       <div
                         key={peerId}
-                        className={`${styles.playerVoiceRow} ${!isMutual ? styles.playerVoiceRowBlocked : ''}`}
+                        className={`${styles.playerVoiceRow} ${isBlocked ? styles.playerVoiceRowBlocked : ''}`}
                       >
                         <div className={styles.playerVoiceLeft}>
                           <div className={styles.playerNameRow}>
@@ -1769,64 +1713,25 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
                           </div>
                         </div>
 
-                        {/* SOLO: direct talk/block. TEAM: cross-team mutual consent. */}
+                        {/* Whole-room audio is open, so opponents use the same
+                            manual Talk / Block controls as teammates. */}
                         <div className={styles.playerVoiceActions}>
-                          {!isTeamMatch ? (
-                            <>
-                              <button
-                                type="button"
-                                className={`${styles.voiceBtn} ${styles.voiceBtnTalk} ${!isBlocked ? styles.voiceBtnActive : ''}`}
-                                onClick={() => setPlayerVoice(peerId, false)}
-                                title={`Allow ${m.player.display_name} to hear you`}
-                              >
-                                🗣️ Talk
-                              </button>
-                              <button
-                                type="button"
-                                className={`${styles.voiceBtn} ${styles.voiceBtnBlock} ${isBlocked ? styles.voiceBtnActiveBlock : ''}`}
-                                onClick={() => setPlayerVoice(peerId, true)}
-                                title={`Block your voice from ${m.player.display_name}`}
-                              >
-                                🚫 Block your voice
-                              </button>
-                            </>
-                          ) : isMutual ? (
-                            <>
-                              <button
-                                type="button"
-                                className={`${styles.voiceBtn} ${styles.voiceBtnActive}`}
-                                title="Mutual private talk active"
-                              >
-                                🗣️ Talk Active
-                              </button>
-                              <button
-                                type="button"
-                                className={`${styles.voiceBtn} ${styles.voiceBtnBlock}`}
-                                onClick={() => onRevokeCrossTeam?.(roomId, peerId)}
-                                title="Revoke cross-team voice communication"
-                              >
-                                🚫 Revoke Talk
-                              </button>
-                            </>
-                          ) : isPending ? (
-                            <button
-                              type="button"
-                              className={styles.voiceBtn}
-                              style={{ opacity: 0.8, cursor: 'default' }}
-                              title="Waiting for opponent approval"
-                            >
-                              ⏳ Request Pending...
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className={`${styles.voiceBtn} ${styles.voiceBtnTalk}`}
-                              onClick={() => onRequestCrossTeam?.(roomId, peerId)}
-                              title={`Request private cross-team voice talk with ${m.player.display_name}`}
-                            >
-                              💬 Request Talk
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className={`${styles.voiceBtn} ${styles.voiceBtnTalk} ${!isBlocked ? styles.voiceBtnActive : ''}`}
+                            onClick={() => setPlayerVoice(peerId, false)}
+                            title={`Allow ${m.player.display_name} to hear you`}
+                          >
+                            🗣️ Talk
+                          </button>
+                          <button
+                            type="button"
+                            className={`${styles.voiceBtn} ${styles.voiceBtnBlock} ${isBlocked ? styles.voiceBtnActiveBlock : ''}`}
+                            onClick={() => setPlayerVoice(peerId, true)}
+                            title={`Block your voice from ${m.player.display_name}`}
+                          >
+                            🚫 Block your voice
+                          </button>
                           <button
                             type="button"
                             className={`${styles.listenBtn} ${isListeningMuted ? styles.listenBtnMuted : ''}`}
@@ -1860,29 +1765,22 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
             </div>
 
             {/* Video availability note: quality follows the connection, so the
-                network is never a gate and laptops always get the option. */}
+                network is never a gate and every device gets the option. */}
             {videoEnabled && (
               <div className={styles.videoInfoCard} role="note" aria-label="Video call support">
                 <span className={styles.videoInfoIcon}>📹</span>
                 <div className={styles.videoInfoText}>
                   <strong>Video Calls (Beta)</strong>
-                  <span>Better network — better quality. Video calls are supported on laptop devices.</span>
+                  <span>Better network — better quality. Video works on phones, tablets, laptops and desktops.</span>
                 </div>
               </div>
             )}
 
             <div className={styles.modalFooter}>
               <div className={styles.modalFooterHint}>
-                {isTeamMatch ? (
-                  <>
-                    💡 <strong>Mutual Privacy Policy:</strong> Teammate talk is private by default. Cross-team voice requires mutual consent (Request & Accept) and can be revoked at any time.
-                  </>
-                ) : (
-                  <>
-                    💡 <strong>Privacy:</strong> Teammates and your opponent can only hear you while you allow it.
-                    {videoEnabled ? ' Video calls need mutual consent; better network means better quality.' : ''}
-                  </>
-                )}
+                💡 <strong>Open voice:</strong> everyone in the room can hear and speak with everyone.
+                Use <strong>Block your voice</strong> to silence yourself for a specific player, or the 🔊 button to mute what you hear from them.
+                {videoEnabled ? ' Turning your camera on is visible to the whole room.' : ''}
               </div>
               <button
                 type="button"
@@ -1907,7 +1805,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
         <VideoCallPanel
           isOpen={videoMode !== 'off' || Boolean(videoCallPeer)}
           onClose={closeVideoPanel}
-          members={members}
+          members={members.filter((m) => !m.is_spectator)}
           myPlayerId={myPlayerId}
           myDisplayName={myDisplayName}
           isMuted={isMuted || !micEnabled}

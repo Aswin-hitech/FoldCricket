@@ -1,9 +1,9 @@
 .videoPanel {
   position: fixed;
-  bottom: 80px;
-  right: 24px;
-  width: 440px;
-  max-width: calc(100vw - 32px);
+  bottom: 96px;
+  right: 16px;
+  width: 320px;
+  max-width: calc(100vw - 16px);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -14,7 +14,7 @@
   flex-direction: column;
   overflow: hidden;
   animation: slideUp 0.25s ease-out;
-  transition: all 0.25s ease;
+  transition: width 0.2s ease, box-shadow 0.2s ease;
 }
 
 @keyframes slideUp {
@@ -29,8 +29,8 @@
 }
 
 .minimized {
-  width: 280px;
-  bottom: 80px;
+  width: 200px;
+  bottom: 88px;
 }
 
 .fullscreen {
@@ -47,19 +47,48 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
+  gap: 6px;
+  padding: 6px 10px;
   background: var(--color-surface-2);
   border-bottom: 1px solid var(--color-border);
+  user-select: none;
+}
+
+/* Header is the drag handle: pointer-driven so it works with mouse and touch. */
+.draggableHeader {
+  cursor: grab;
+  touch-action: none;
+}
+
+.draggableHeader:active {
+  cursor: grabbing;
+}
+
+.grip {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  line-height: 1;
+  letter-spacing: -1px;
+  flex-shrink: 0;
+}
+
+.headerText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .headerTitle {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font-family: var(--font-display);
-  font-size: 0.95rem;
+  font-size: 0.82rem;
   font-weight: 700;
   color: var(--color-text);
+  min-width: 0;
+  overflow: hidden;
 }
 
 .liveDot {
@@ -131,10 +160,10 @@
 
 .videoGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 8px;
-  padding: 12px;
-  max-height: 380px;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 6px;
+  padding: 8px;
+  max-height: 220px;
   overflow-y: auto;
   background: rgba(0, 0, 0, 0.08);
 }
@@ -230,27 +259,28 @@
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 10px 14px;
+  padding: 7px 8px;
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
-  gap: 8px;
+  gap: 6px;
 }
 
 .ctrlBtn {
   flex: 1;
-  padding: 8px 12px;
+  padding: 7px 6px;
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
   background: var(--color-surface-2);
   color: var(--color-text);
-  font-size: 0.82rem;
+  font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.15s ease;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .ctrlBtn:hover {
@@ -280,52 +310,71 @@
 }
 
 @media (max-width: 600px) {
+  /* Small floating picture-in-picture window so the game stays fully playable. */
   .videoPanel {
     top: auto;
-    right: 8px;
-    left: 8px;
-    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-    width: auto;
-    max-width: none;
+    right: 12px;
+    left: auto;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    width: min(58vw, 210px);
+    max-width: calc(100vw - 16px);
     max-height: calc(100dvh - 120px);
   }
 
+  .minimized {
+    width: min(46vw, 160px);
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
   .header {
-    padding: 8px 10px;
+    padding: 5px 8px;
   }
 
   .headerTitle {
-    font-size: 0.85rem;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-size: 0.72rem;
+    gap: 4px;
   }
 
-  /* Two tiles per row keeps a full team visible without scrolling much. */
+  .grip {
+    font-size: 0.8rem;
+  }
+
   .videoGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-    padding: 8px;
-    max-height: 40dvh;
+    gap: 4px;
+    padding: 6px;
+    max-height: 30dvh;
+  }
+
+  .tileFooter {
+    padding: 4px 5px;
+    font-size: 0.64rem;
   }
 
   .playerName {
-    max-width: 84px;
+    max-width: 64px;
+    font-size: 0.66rem;
   }
 
   .controlsBar {
-    padding: 8px;
-    gap: 6px;
+    padding: 6px;
+    gap: 4px;
   }
 
   .ctrlBtn {
-    padding: 8px 6px;
-    font-size: 0.76rem;
+    padding: 6px 4px;
+    font-size: 0.66rem;
+    gap: 3px;
   }
 
-  .networkHint {
-    padding: 6px 10px;
-    font-size: 0.72rem;
+  .iconBtn {
+    font-size: 0.85rem;
+    padding: 3px 5px;
+  }
+
+  /* Keep the floating window tiny: drop non-essential chrome on phones. */
+  .networkHint,
+  .networkTag {
+    display: none;
   }
 }

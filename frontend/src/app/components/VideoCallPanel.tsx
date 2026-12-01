@@ -99,6 +99,75 @@ export const VideoCallPanel: React.FC<VideoCallPanelProps> = ({
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
   }, [])
 
+  // Free-floating PiP placement. Until the user drags, the panel sits at its
+  // CSS default spot (bottom-right); dragging pins it with left/top.
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
+  const dragRef = useRef<{ pointerId: number; offX: number; offY: number } | null>(null)
+
+  const clampToViewport = (x: number, y: number) => {
+    const el = panelRef.current
+    const w = el?.offsetWidth ?? 300
+    const h = el?.offsetHeight ?? 200
+    const margin = 8
+    const maxX = Math.max(margin, window.innerWidth - w - margin)
+    const maxY = Math.max(margin, window.innerHeight - h - margin)
+    return {
+      x: Math.min(Math.max(margin, x), maxX),
+      y: Math.min(Math.max(margin, y), maxY),
+    }
+  }
+
+  const onDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isFullscreen) return
+    // Header buttons must stay clickable, not start a drag.
+    if ((e.target as HTMLElement).closest('button')) return
+    const el = panelRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    dragRef.current = {
+      pointerId: e.pointerId,
+      offX: e.clientX - rect.left,
+      offY: e.clientY - rect.top,
+    }
+    setPos(clampToViewport(rect.left, rect.top))
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Pointer capture unsupported — move events still drive the drag.
+    }
+  }
+
+  const onDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    setPos(clampToViewport(e.clientX - drag.offX, e.clientY - drag.offY))
+  }
+
+  const onDragEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    dragRef.current = null
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    } catch {
+      // Already released.
+    }
+  }
+
+  // Keep the panel on-screen when the viewport or the panel's own size changes
+  // (minimize/expand, fullscreen exit, device rotation).
+  useEffect(() => {
+    const reclamp = () => setPos((p) => (p ? clampToViewport(p.x, p.y) : p))
+    window.addEventListener('resize', reclamp)
+    window.addEventListener('orientationchange', reclamp)
+    const t = window.setTimeout(reclamp, 0)
+    return () => {
+      window.removeEventListener('resize', reclamp)
+      window.removeEventListener('orientationchange', reclamp)
+      window.clearTimeout(t)
+    }
+  }, [isMinimized, isFullscreen])
+
   if (!isOpen) return null
 
   const inCall = Boolean(callPeer)
@@ -106,20 +175,34 @@ export const VideoCallPanel: React.FC<VideoCallPanelProps> = ({
     ? members.filter((m) => m.player.id === callPeer?.peerId)
     : members.filter((m) => m.player.id !== myPlayerId)
   const callConnected = callPeer?.state === 'active'
+  const panelStyle: React.CSSProperties | undefined =
+    pos && !isFullscreen ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto' } : undefined
 
   return (
     <div
       ref={panelRef}
+      style={panelStyle}
       className={`${styles.videoPanel} ${isMinimized ? styles.minimized : ''} ${
         isFullscreen ? styles.fullscreen : ''
       }`}
       role="region"
       aria-label={inCall ? 'Private video call' : 'Camera broadcast'}
     >
-      <div className={styles.header}>
+      <div
+        className={`${styles.header} ${isFullscreen ? '' : styles.draggableHeader}`}
+        onPointerDown={onDragStart}
+        onPointerMove={onDragMove}
+        onPointerUp={onDragEnd}
+        onPointerCancel={onDragEnd}
+      >
         <div className={styles.headerTitle}>
+          {!isFullscreen && (
+            <span className={styles.grip} aria-hidden="true" title="Drag to move">
+              ⠿
+            </span>
+          )}
           <span className={styles.liveDot} />
-          <span>
+          <span className={styles.headerText}>
             {inCall
               ? callConnected
                 ? `📹 ${callPeer?.peerName || 'Video call'}`

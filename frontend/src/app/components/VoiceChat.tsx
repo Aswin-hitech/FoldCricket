@@ -197,6 +197,8 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
   const [cameraOn, setCameraOn] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const [remoteVideoStreams, setRemoteVideoStreams] = useState<Record<string, MediaStream>>({})
+  const [dismissedRemoteVideo, setDismissedRemoteVideo] = useState(false)
+  const prevRemoteVideoKeysRef = useRef<string>('')
   const videoStreamRef = useRef<MediaStream | null>(null)
 
   // Team Match Voice Control: tracks which teammates have outgoing voice blocked
@@ -228,6 +230,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
   // Timestamp of the last refresh-driven renegotiation per peer, used as a
   // short glare cooldown when both sides turn their cameras on together.
   const videoRenegotiatedRef = useRef<Map<string, number>>(new Map())
+  const videoRefreshedPeersRef = useRef<Set<string>>(new Set())
 
   // Transport health bookkeeping for self-healing connections.
   const disconnectedSinceRef = useRef<Map<string, number>>(new Map())
@@ -235,10 +238,15 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
   const recoverRef = useRef<(peerId: string) => void>(() => {})
   const reacquireRef = useRef<() => void>(() => {})
   const onVoiceStateChangeRef = useRef(onVoiceStateChange)
+  const onSendSignalRef = useRef(onSendSignal)
 
   useEffect(() => {
     onVoiceStateChangeRef.current = onVoiceStateChange
   }, [onVoiceStateChange])
+
+  useEffect(() => {
+    onSendSignalRef.current = onSendSignal
+  }, [onSendSignal])
 
   // Claim the session for this room on first mount (but never steal it from a
   // different room — that one is torn down by the adoption effect below).
@@ -326,7 +334,11 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
         (videoMode === 'call'
           ? videoCallPeer?.state === 'active' && videoCallPeer.peerId === peerId
           : isMediaAuthorized(peerId) && !isVoiceBlockedFor(peerId, blockedRecipients))
-      sender.replaceTrack(shouldSend ? track : null).catch(() => {})
+      Promise.resolve(sender.replaceTrack(shouldSend ? track : null))
+        .then(() => {
+          if (shouldSend) tuneVideoSender(sender)
+        })
+        .catch(() => {})
     },
     [videoEnabled, videoMode, videoCallPeer, isMediaAuthorized, isVoiceBlockedFor, blockedRecipients]
   )
@@ -336,6 +348,29 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
   // of the page that has already unmounted.
   const bindPeerHandlers = useCallback(
     (pc: RTCPeerConnection, peerId: string) => {
+      const attachRemoteVideoTrack = (track: MediaStreamTrack) => {
+        const publish = () =>
+          setRemoteVideoStreams((prev) => ({ ...prev, [peerId]: new MediaStream([track]) }))
+        const retract = () =>
+          setRemoteVideoStreams((prev) => {
+            if (!(peerId in prev)) return prev
+            const next = { ...prev }
+            delete next[peerId]
+            return next
+          })
+        track.onunmute = publish
+        track.onmute = retract
+        track.onended = retract
+        if (!track.muted && track.readyState === 'live') publish()
+      }
+
+      // Adopt any video receiver that was already active before a route change.
+      pc.getReceivers().forEach((receiver) => {
+        if (receiver.track?.kind === 'video' && receiver.track.readyState === 'live') {
+          attachRemoteVideoTrack(receiver.track)
+        }
+      })
+
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === 'connected') {
           disconnectedSinceRef.current.delete(peerId)
@@ -360,18 +395,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
       // transmitting (track unmuted) and drop the tile when they stop.
       pc.ontrack = (event) => {
         if (event.track.kind === 'video') {
-          const publish = () =>
-            setRemoteVideoStreams((prev) => ({ ...prev, [peerId]: new MediaStream([event.track]) }))
-          const retract = () =>
-            setRemoteVideoStreams((prev) => {
-              if (!(peerId in prev)) return prev
-              const next = { ...prev }
-              delete next[peerId]
-              return next
-            })
-          event.track.onunmute = publish
-          event.track.onmute = retract
-          if (!event.track.muted) publish()
+          attachRemoteVideoTrack(event.track)
           return
         }
 
@@ -676,6 +700,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
     readySentRef.current.delete(peerId)
     iceQueuesRef.current.delete(peerId)
     disconnectedSinceRef.current.delete(peerId)
+    videoRefreshedPeersRef.current.delete(peerId)
     if (pc) {
       // Detach first: a close we initiated must not look like a transport
       // failure to the recovery path.
@@ -874,6 +899,27 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
             if (Date.now() - last > 1500) {
               videoRenegotiatedRef.current.set(fromPlayerId, Date.now())
               renegotiatePeer(fromPlayerId)
+            }
+          }
+        } else if (data.type === 'video_state') {
+          const active = Boolean((data as { active?: boolean }).active)
+          if (!active) {
+            setRemoteVideoStreams((prev) => {
+              if (!(fromPlayerId in prev)) return prev
+              const next = { ...prev }
+              delete next[fromPlayerId]
+              return next
+            })
+          } else {
+            const receiver = pc
+              .getReceivers()
+              .find((r) => r.track?.kind === 'video' && r.track.readyState === 'live')
+            if (receiver?.track && !receiver.track.muted) {
+              const track = receiver.track
+              setRemoteVideoStreams((prev) => ({
+                ...prev,
+                [fromPlayerId]: new MediaStream([track]),
+              }))
             }
           }
         } else if (data.type === 'candidate' && data.candidate) {
@@ -1101,30 +1147,41 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
   }, [videoMode, cameraOn, videoCallPeer, isMediaAuthorized, isVoiceBlockedFor, blockedRecipients, members])
 
   // Turning the camera on after an audio-only handshake needs a video m-line.
-  // Rebuild the pair once per camera-on transition so both sides renegotiate
-  // with video; stopping the camera only needs replaceTrack(null).
-  const videoNegotiatedKeyRef = useRef<string | null>(null)
+  // Track per-peer video negotiation so newly joined peers also receive our
+  // live broadcast, and peers get an instant video_state signal when we stop.
   useEffect(() => {
     const activePeerId = videoCallPeer?.state === 'active' ? videoCallPeer.peerId : null
     const active =
       videoEnabled && cameraOn && videoMode !== 'off' && (videoMode === 'broadcast' || activePeerId)
     if (!active) {
-      videoNegotiatedKeyRef.current = null
+      if (videoRefreshedPeersRef.current.size > 0) {
+        videoRefreshedPeersRef.current.forEach((peerId) => {
+          onSendSignal?.(roomId, peerId, { type: 'video_state', active: false })
+        })
+        videoRefreshedPeersRef.current.clear()
+      }
       return
     }
-    const key = videoMode === 'call' ? `call:${activePeerId}` : 'broadcast'
-    if (videoNegotiatedKeyRef.current === key) return
-    videoNegotiatedKeyRef.current = key
-    videoRenegotiatedRef.current.clear()
 
     const targets =
       videoMode === 'call' && activePeerId
         ? [activePeerId]
         : Array.from(peerConnectionsRef.current.keys()).filter((id) => isMediaAuthorized(id))
+    const targetSet = new Set(targets)
+
+    Array.from(videoRefreshedPeersRef.current).forEach((peerId) => {
+      if (!targetSet.has(peerId)) {
+        videoRefreshedPeersRef.current.delete(peerId)
+        onSendSignal?.(roomId, peerId, { type: 'video_state', active: false })
+      }
+    })
 
     targets.forEach((peerId) => {
+      if (videoRefreshedPeersRef.current.has(peerId)) return
+      videoRefreshedPeersRef.current.add(peerId)
       // Audio is already flowing on this transport; adding the video m-line is
       // a renegotiation, not a rebuild.
+      onSendSignal?.(roomId, peerId, { type: 'video_state', active: true })
       onSendSignal?.(roomId, peerId, { type: 'refresh' })
       if (myPlayerId > peerId) {
         videoRenegotiatedRef.current.set(peerId, Date.now())
@@ -1136,6 +1193,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
     cameraOn,
     videoMode,
     videoCallPeer,
+    members,
     isMediaAuthorized,
     getOrCreatePeerConnection,
     sendOffer,
@@ -1160,6 +1218,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
   // so the network is never a gate: a weaker link simply gets a softer picture.
 
   const toggleBroadcastCamera = async () => {
+    setDismissedRemoteVideo(false)
     if (videoMode === 'broadcast') {
       stopCameraStream()
       setVideoMode('off')
@@ -1178,6 +1237,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
   const startPrivateVideoCall = async (peerId: string) => {
     if (!onRequestVideoCall) return
     if (videoCallPeer) return
+    setDismissedRemoteVideo(false)
     const started = await ensureCamera()
     if (!started) return
     setVideoMode('call')
@@ -1190,13 +1250,9 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
   const acceptIncomingVideoCall = async () => {
     if (!incomingVideoCall || !onRespondVideoCall) return
     const callerId = incomingVideoCall.from_player_id
-    const started = await ensureCamera()
-    if (!started) {
-      // Without a working camera the caller would get a silent one-way video;
-      // decline instead and let the cameraError banner explain why.
-      onRespondVideoCall(roomId, callerId, false)
-      return
-    }
+    setDismissedRemoteVideo(false)
+    // Accept even if local camera is unavailable so the peer's video is still visible.
+    await ensureCamera()
     setVideoMode('call')
     onRespondVideoCall(roomId, callerId, true)
   }
@@ -1348,6 +1404,12 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
         videoStreamRef.current.getTracks().forEach((t) => t.stop())
         videoStreamRef.current = null
       }
+      if (videoRefreshedPeersRef.current.size > 0) {
+        videoRefreshedPeersRef.current.forEach((peerId) => {
+          onSendSignalRef.current?.(roomId, peerId, { type: 'video_state', active: false })
+        })
+        videoRefreshedPeersRef.current.clear()
+      }
       if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
         audioContextRef.current.close().catch(() => {})
       }
@@ -1391,13 +1453,32 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
     ? videoErrorMessages[videoCallError] || 'The video call could not be completed.'
     : null
 
+  const remoteVideoIds = Object.keys(remoteVideoStreams)
+  const remoteVideoKey = remoteVideoIds.join(',')
+  const hasRemoteVideo = remoteVideoIds.length > 0
+
+  useEffect(() => {
+    const prevIds = prevRemoteVideoKeysRef.current ? prevRemoteVideoKeysRef.current.split(',') : []
+    const prevSet = new Set(prevIds)
+    const hasNewPeer = remoteVideoIds.some((id) => !prevSet.has(id))
+    prevRemoteVideoKeysRef.current = remoteVideoKey
+    if (remoteVideoIds.length === 0 || hasNewPeer) {
+      setDismissedRemoteVideo(false)
+    }
+  }, [remoteVideoKey])
+
   const closeVideoPanel = () => {
     if (videoMode === 'call' || videoCallPeer) {
       endPrivateVideoCall()
       return
     }
-    stopCameraStream()
-    setVideoMode('off')
+    if (videoMode === 'broadcast') {
+      stopCameraStream()
+      setVideoMode('off')
+    }
+    if (Object.keys(remoteVideoStreams).length > 0) {
+      setDismissedRemoteVideo(true)
+    }
   }
 
   return (
@@ -1453,6 +1534,19 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
           <span className={styles.betaTag}>BETA</span>
         </span>
       </button>
+      )}
+
+      {videoEnabled && hasRemoteVideo && dismissedRemoteVideo && videoMode === 'off' && !videoCallPeer && (
+        <button
+          type="button"
+          className={`${styles.micBtn} ${styles.videoBtnActive}`}
+          onClick={() => setDismissedRemoteVideo(false)}
+          title="Show incoming live video"
+          aria-label="Show incoming live video"
+        >
+          <span className={styles.micIcon}>📹</span>
+          <span className={styles.micLabel}>Live ({remoteVideoIds.length})</span>
+        </button>
       )}
 
       {/* Voice control list (available in SOLO and TEAM matches) */}
@@ -1832,7 +1926,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
       {videoEnabled && (
         <ModalPortal>
         <VideoCallPanel
-          isOpen={videoMode !== 'off' || Boolean(videoCallPeer)}
+          isOpen={videoMode !== 'off' || Boolean(videoCallPeer) || (hasRemoteVideo && !dismissedRemoteVideo)}
           onClose={closeVideoPanel}
           members={members.filter((m) => !m.is_spectator)}
           myPlayerId={myPlayerId}

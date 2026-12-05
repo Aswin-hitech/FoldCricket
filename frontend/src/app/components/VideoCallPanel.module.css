@@ -2,8 +2,9 @@
   position: fixed;
   bottom: 96px;
   right: 16px;
-  width: 320px;
+  width: 340px;
   max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
@@ -15,6 +16,11 @@
   overflow: hidden;
   animation: slideUp 0.25s ease-out;
   transition: width 0.2s ease, box-shadow 0.2s ease;
+}
+
+.videoPanel.resizing {
+  transition: none;
+  user-select: none;
 }
 
 @keyframes slideUp {
@@ -29,7 +35,7 @@
 }
 
 .minimized {
-  width: 200px;
+  width: 220px;
   bottom: 88px;
 }
 
@@ -43,6 +49,129 @@
   max-height: 100dvh;
   border-radius: 0;
   z-index: 9999;
+}
+
+/* ---------------------------------------------------------------------
+   Laptop Resize Handles (all 4 edges + 4 corners)
+   --------------------------------------------------------------------- */
+
+.resizeHandle {
+  position: absolute;
+  z-index: 20;
+  touch-action: none;
+}
+
+.resize_n {
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 5px;
+  cursor: ns-resize;
+}
+
+.resize_s {
+  bottom: 0;
+  left: 12px;
+  right: 12px;
+  height: 5px;
+  cursor: ns-resize;
+}
+
+.resize_e {
+  top: 12px;
+  bottom: 12px;
+  right: 0;
+  width: 5px;
+  cursor: ew-resize;
+}
+
+.resize_w {
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 5px;
+  cursor: ew-resize;
+}
+
+.resize_nw {
+  top: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}
+
+.resize_ne {
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 8px;
+  cursor: nesw-resize;
+}
+
+.resize_sw {
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nesw-resize;
+}
+
+.resize_se {
+  bottom: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+}
+
+/* Subtle diagonal corner grip marks on top-left and bottom-right */
+.resize_nw::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 7px;
+  height: 7px;
+  border-top: 2px solid var(--color-text-muted);
+  border-left: 2px solid var(--color-text-muted);
+  border-top-left-radius: 2px;
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+
+.resize_se::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-bottom: 2px solid var(--color-text-muted);
+  border-right: 2px solid var(--color-text-muted);
+  border-bottom-right-radius: 2px;
+  opacity: 0.45;
+  transition: opacity 0.15s ease;
+}
+
+.resize_nw:hover::after,
+.resize_se:hover::after {
+  opacity: 0.95;
+}
+
+/* When resized by the user, let the video grid expand to fill height. */
+.resized .videoGrid {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  grid-auto-rows: minmax(110px, 1fr);
+}
+
+.resized .videoTile {
+  aspect-ratio: auto;
+  height: 100%;
+  min-height: 100px;
 }
 
 /* Fullscreen turns the tiles into the main event instead of thumbnails. */
@@ -101,6 +230,7 @@
   background: var(--color-surface-2);
   border-bottom: 1px solid var(--color-border);
   user-select: none;
+  flex-shrink: 0;
 }
 
 /* Header is the drag handle: pointer-driven so it works with mouse and touch. */
@@ -141,11 +271,12 @@
 }
 
 .liveDot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #22c55e;
   box-shadow: 0 0 8px #22c55e;
+  flex-shrink: 0;
 }
 
 .networkTag {
@@ -156,6 +287,7 @@
   background: rgba(34, 197, 94, 0.14);
   color: #16a34a;
   letter-spacing: 0.02em;
+  flex-shrink: 0;
 }
 
 .ctrlBtn:disabled {
@@ -164,9 +296,12 @@
 }
 
 .headerActions {
+  position: relative;
+  z-index: 25;
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .iconBtn {
@@ -197,22 +332,24 @@
   color: #ef4444;
   font-size: 0.8rem;
   font-weight: 600;
+  flex-shrink: 0;
 }
 
 .networkHint {
-  padding: 7px 12px;
-  font-size: 0.75rem;
+  padding: 6px 12px;
+  font-size: 0.72rem;
   color: var(--color-text-muted);
   background: rgba(59, 130, 246, 0.08);
   border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
 }
 
 .videoGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
   gap: 6px;
   padding: 8px;
-  max-height: 220px;
+  max-height: 240px;
   overflow-y: auto;
   background: rgba(0, 0, 0, 0.08);
 }
@@ -312,6 +449,7 @@
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .ctrlBtn {
@@ -358,72 +496,338 @@
   color: #ffffff;
 }
 
-@media (max-width: 600px) {
-  /* Small floating picture-in-picture window so the game stays fully playable. */
-  .videoPanel {
-    top: auto;
-    right: 12px;
-    left: auto;
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-    width: min(58vw, 210px);
-    max-width: calc(100vw - 16px);
-    max-height: calc(100dvh - 120px);
-  }
+/* ---------------------------------------------------------------------
+   Mobile UI: Borderless WhatsApp-style minimized PiP + fullscreen call
+   --------------------------------------------------------------------- */
 
-  .minimized {
-    width: min(46vw, 160px);
-    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
-  }
+.mobilePanel {
+  position: fixed;
+  z-index: 120;
+  background: #0b141a;
+  overflow: hidden;
+  user-select: none;
+  animation: slideUp 0.22s ease-out;
+}
 
-  .header {
-    padding: 5px 8px;
-  }
+/* Minimized WhatsApp PiP pinned in the down-right corner by default */
+.mobilePip {
+  right: 10px;
+  bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  width: clamp(114px, 32vw, 138px);
+  height: clamp(160px, 44vw, 194px);
+  border-radius: 14px;
+  border: none;
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.48),
+    0 0 0 1px rgba(255, 255, 255, 0.14);
+  touch-action: none;
+  cursor: grab;
+}
 
-  .headerTitle {
-    font-size: 0.72rem;
-    gap: 4px;
-  }
+.mobilePip:active {
+  cursor: grabbing;
+}
 
-  .grip {
-    font-size: 0.8rem;
-  }
+/* Fullscreen WhatsApp video call layout */
+.mobileFullscreen {
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  border-radius: 0;
+  border: none;
+  z-index: 9999;
+}
 
-  .videoGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-    padding: 6px;
-    max-height: 30dvh;
-  }
+.mobileStage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #0b141a;
+}
 
-  .tileFooter {
-    padding: 4px 5px;
-    font-size: 0.64rem;
-  }
+.mobileMultiGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-auto-rows: 1fr;
+  gap: 1px;
+  width: 100%;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.08);
+}
 
-  .playerName {
-    max-width: 64px;
-    font-size: 0.66rem;
-  }
+.mobileFullscreen .mobileMultiGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
 
-  .controlsBar {
-    padding: 6px;
-    gap: 4px;
-  }
+.mobileMultiCell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #111b21;
+}
 
-  .ctrlBtn {
-    padding: 6px 4px;
-    font-size: 0.66rem;
-    gap: 3px;
-  }
+.mobileCellName {
+  position: absolute;
+  left: 6px;
+  bottom: 4px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
 
-  .iconBtn {
-    font-size: 0.85rem;
-    padding: 3px 5px;
-  }
+.mobileAvatarStage {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: radial-gradient(circle at 50% 35%, #1f2c34 0%, #0b141a 100%);
+}
 
-  /* Keep the floating window tiny: drop non-essential chrome on phones. */
-  .networkHint,
-  .networkTag {
-    display: none;
-  }
+.mobileAvatarCircle {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.mobileFullscreen .mobileAvatarCircle {
+  width: 84px;
+  height: 84px;
+  font-size: 2.1rem;
+}
+
+.mobileAvatarStatus {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.mobileFullscreen .mobileAvatarStatus {
+  font-size: 0.9rem;
+}
+
+/* Corner self-camera PiP inset (matches WhatsApp call screen) */
+.mobileSelfPip {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 34px;
+  height: 48px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #111b21;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.mobileFullscreen .mobileSelfPip {
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: 14px;
+  width: 92px;
+  height: 128px;
+  border-radius: 10px;
+}
+
+/* Transparent top overlay with expand/back + caller name */
+.mobileTopOverlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 6px 14px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.62) 0%, transparent 100%);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.mobileFullscreen .mobileTopOverlay {
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 24px;
+  gap: 10px;
+}
+
+.mobileTopBtn {
+  pointer-events: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.42);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  backdrop-filter: blur(6px);
+}
+
+.mobileFullscreen .mobileTopBtn {
+  width: 38px;
+  height: 38px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.mobileNamePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: calc(100% - 66px);
+  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.mobileFullscreen .mobileNamePill {
+  font-size: 0.95rem;
+  gap: 7px;
+  max-width: calc(100% - 150px);
+}
+
+.mobileNameText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobileErrorPill {
+  position: absolute;
+  top: 34px;
+  left: 6px;
+  right: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.88);
+  color: #ffffff;
+  font-size: 0.6rem;
+  font-weight: 600;
+  text-align: center;
+  z-index: 5;
+}
+
+.mobileFullscreen .mobileErrorPill {
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 16px;
+  right: auto;
+  max-width: calc(100vw - 130px);
+  font-size: 0.78rem;
+  padding: 8px 12px;
+}
+
+/* Bottom floating WhatsApp-style circular controls */
+.mobileBottomOverlay {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 6px 7px;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.72) 0%, transparent 100%);
+  z-index: 4;
+}
+
+.mobileFullscreen .mobileBottomOverlay {
+  gap: 26px;
+  padding: 28px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+}
+
+.mobileRoundBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  backdrop-filter: blur(6px);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.mobileRoundBtn:active {
+  transform: scale(0.92);
+}
+
+.mobileRoundBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mobileFullscreen .mobileRoundBtn {
+  width: 52px;
+  height: 52px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111b21;
+}
+
+.mobileFullscreen .mobileRoundBtn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.mobileRoundBtnOff {
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.mobileFullscreen .mobileRoundBtnOff {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.mobileRoundBtnMuted {
+  background: rgba(239, 68, 68, 0.45);
+  color: #ffffff;
+}
+
+.mobileFullscreen .mobileRoundBtnMuted {
+  background: rgba(239, 68, 68, 0.85);
+  color: #ffffff;
+}
+
+.mobileHangupBtn {
+  width: 30px;
+  height: 30px;
+  background: #ff3b30;
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(255, 59, 48, 0.55);
+}
+
+.mobileFullscreen .mobileHangupBtn {
+  width: 60px;
+  height: 60px;
+  background: #ff3b30;
+  color: #ffffff;
+}
+
+.mobileFullscreen .mobileHangupBtn svg {
+  width: 26px;
+  height: 26px;
 }

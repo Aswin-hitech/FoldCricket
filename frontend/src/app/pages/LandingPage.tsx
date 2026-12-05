@@ -46,11 +46,9 @@ export default function LandingPage() {
     }
   }, [invitedCode])
 
-  // Restore display name from storage
-  useEffect(() => {
-    const saved = localStorage.getItem('hcl_display_name')
-    if (saved) setDisplayName(saved)
-  }, [])
+  // Every visit starts with a clean name field: the previous session's name is
+  // never restored from cache, so each player consciously picks their name.
+  // Signed-in players still get their profile name as the starting value.
 
   // Signed-in players start with their profile name already filled in.
   useEffect(() => {

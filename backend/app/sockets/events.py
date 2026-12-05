@@ -26,6 +26,7 @@ from ..security.utils import (
     create_rate_limiter,
     feedback_rate_limiter,
     join_rate_limiter,
+    profile_rate_limiter,
     register_rate_limiter,
     sanitize_text,
     validate_chat_message,
@@ -1556,17 +1557,76 @@ def on_room_update_teams(data):
     if not mem:
         return emit("room:teams_updated", _err("not_in_room"))
 
-    team_a_name = (data or {}).get("team_a_name")
-    if team_a_name and isinstance(team_a_name, str):
-        room.team_a_name = team_a_name.strip()[:24] or "Team A"
+    if room.status not in (
+        RoomStatus.WAITING_FOR_PLAYERS,
+        RoomStatus.LOBBY_READY,
+        RoomStatus.RULEBOOK_REQUIRED,
+    ):
+        return emit("room:teams_updated", _err("cannot_rename_now"))
 
-    team_b_name = (data or {}).get("team_b_name")
-    if team_b_name and isinstance(team_b_name, str):
-        room.team_b_name = team_b_name.strip()[:24] or "Team B"
+    changed = False
+    requested = {
+        "A": (data or {}).get("team_a_name"),
+        "B": (data or {}).get("team_b_name"),
+    }
+    for team, raw_name in requested.items():
+        if not isinstance(raw_name, str):
+            continue
+        name = raw_name.strip()[:24]
+        if not name:
+            continue
+        current = room.team_a_name if team == "A" else room.team_b_name
+        if name == current:
+            continue
+        if not room_service.can_edit_team_name(room, player.id, team):
+            return emit("room:teams_updated", _err("not_authorized"))
+        if team == "A":
+            room.team_a_name = name
+        else:
+            room.team_b_name = name
+        changed = True
 
-    repo.save_room(room)
-    _broadcast_snapshot(room_id)
+    if changed:
+        repo.save_room(room)
+        _broadcast_snapshot(room_id)
     emit("room:teams_updated", _ok())
+
+
+@socketio.on("player:rename")
+def on_player_rename(data):
+    """A player renames themselves while still in the lobby."""
+    if not profile_rate_limiter.allow(request.sid):
+        return emit("player:renamed", _err("rate_limited"))
+    player = _require_player()
+    if not player:
+        return emit("player:renamed", _err("not_authenticated"))
+
+    data = data if isinstance(data, dict) else {}
+    room_id = data.get("room_id", "")
+    room = repo.get_room(room_id)
+    if not room or not repo.get_membership(room_id, player.id):
+        return emit("player:renamed", _err("not_in_room"))
+    if room.status not in (
+        RoomStatus.WAITING_FOR_PLAYERS,
+        RoomStatus.LOBBY_READY,
+        RoomStatus.RULEBOOK_REQUIRED,
+    ):
+        return emit("player:renamed", _err("cannot_rename_now"))
+
+    raw_name = data.get("display_name")
+    new_name = sanitize_text(raw_name, 25).strip() if isinstance(raw_name, str) else ""
+    old_name = player.display_name
+    try:
+        player = room_service.rename_player(player, new_name)
+    except ValueError as e:
+        return emit("player:renamed", _err(str(e)))
+
+    room_service.apply_team_default_names(room, old_name, player.display_name)
+    emit("player:renamed", _ok({
+        "player_id": player.id,
+        "display_name": player.display_name,
+    }))
+    _broadcast_snapshot(room_id)
 
 
 @socketio.on("voice:state")

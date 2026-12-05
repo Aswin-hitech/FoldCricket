@@ -82,22 +82,36 @@ export const VideoCallPanel: React.FC<VideoCallPanelProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false)
   const panelRef = useRef<HTMLDivElement | null>(null)
 
+  // The CSS fullscreen class is the source of truth (it works on phones where
+  // the Fullscreen API is unavailable); native fullscreen is a best-effort
+  // enhancement layered on top.
   const toggleFullscreen = () => {
-    if (!panelRef.current) return
-    if (!document.fullscreenElement) {
-      panelRef.current.requestFullscreen().catch(() => {})
-      setIsFullscreen(true)
-    } else {
+    const next = !isFullscreen
+    setIsFullscreen(next)
+    if (next) {
+      panelRef.current?.requestFullscreen?.().catch(() => {})
+    } else if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {})
-      setIsFullscreen(false)
     }
   }
 
   useEffect(() => {
-    const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    const onFullscreenChange = () => {
+      // Only react to our own exit; entering is already handled by the class.
+      if (!document.fullscreenElement) setIsFullscreen(false)
+    }
     document.addEventListener('fullscreenchange', onFullscreenChange)
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
   }, [])
+
+  useEffect(() => {
+    if (!isFullscreen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [isFullscreen])
 
   // Free-floating PiP placement. Until the user drags, the panel sits at its
   // CSS default spot (bottom-right); dragging pins it with left/top.

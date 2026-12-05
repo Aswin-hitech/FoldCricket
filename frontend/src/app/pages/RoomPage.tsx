@@ -58,6 +58,9 @@ export default function RoomPage() {
     sendChat,
     leaveLobby,
     removePlayerFromLobby,
+    renamePlayer,
+    renameAck,
+    clearRenameAck,
     lobbyLeft,
     lobbyRemoved,
     lobbyRemoveAck,
@@ -87,6 +90,10 @@ export default function RoomPage() {
   const [exitError, setExitError] = useState<string | null>(null)
   const [removeTarget, setRemoveTarget] = useState<MemberInfo | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
+  // Self-service rename while in the lobby
+  const [renameOpen, setRenameOpen] = useState(false)
+  const [renameInput, setRenameInput] = useState('')
+  const [renameError, setRenameError] = useState<string | null>(null)
   // Whether this client actually watched this match's toss happen. Someone who
   // lands on the room at the first-ball gate must never be shown "Toss
   // Concluded" for a toss they never saw.
@@ -272,6 +279,19 @@ export default function RoomPage() {
     removePlayerFromLobby(roomId, removeTarget.player.id)
   }
 
+  function handleRenameSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!roomId) return
+    const name = renameInput.trim()
+    if (name.length < 1 || name.length > 24) {
+      setRenameError('Name must be 1–24 characters.')
+      return
+    }
+    sound.playClick()
+    setRenameError(null)
+    renamePlayer(roomId, name)
+  }
+
   // Leaving is confirmed by the server; navigate only once it succeeded.
   useEffect(() => {
     if (!lobbyLeft) return
@@ -293,6 +313,17 @@ export default function RoomPage() {
     }
     clearLobbyRemoveAck()
   }, [lobbyRemoveAck, clearLobbyRemoveAck])
+
+  useEffect(() => {
+    if (!renameAck) return
+    if (renameAck.success) {
+      setRenameOpen(false)
+      setRenameError(null)
+    } else {
+      setRenameError(renameAck.error || 'Could not change your name')
+    }
+    clearRenameAck()
+  }, [renameAck, clearRenameAck])
 
   function handleOversChange(o: number) {
     setOvers(o)
@@ -344,6 +375,18 @@ export default function RoomPage() {
   const unassigned = players.filter(m => !m.team)
   const allReady = players.length >= 2 && players.every(m => m.readiness === 'READY')
 
+  // The link sender owns both team names; otherwise a team is named by its
+  // captain, or by its earliest-joined member when it has no explicit captain.
+  const canEditTeamName = (team: 'A' | 'B') => {
+    if (!myMembership || isSpectator) return false
+    if (isHost) return true
+    if (myMembership.team !== team) return false
+    if (myMembership.is_captain) return true
+    const teamMembers = players.filter(m => m.team === team)
+    const hasCaptain = teamMembers.some(m => m.is_captain)
+    return !hasCaptain && teamMembers[0]?.player.id === myPlayerId
+  }
+
   // Dynamic default team naming: <Player Name>'s Team
   const defaultTeamAName = teamA[0]?.player.display_name ? `${teamA[0].player.display_name}'s Team` : 'Team A'
   const defaultTeamBName = teamB[0]?.player.display_name ? `${teamB[0].player.display_name}'s Team` : 'Team B'
@@ -381,6 +424,22 @@ export default function RoomPage() {
             <span className={styles.statusBadge} data-status="SPECTATOR">
               👀 Spectator
             </span>
+          )}
+          {inLobby && myMembership && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              style={{ height: '32px', padding: '4px 12px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              onClick={() => {
+                sound.playClick()
+                setRenameInput(myMembership.player.display_name)
+                setRenameError(null)
+                setRenameOpen(true)
+              }}
+              title="Change the name other players see"
+            >
+              ✏️ <span className={styles.controlLabel}>{myMembership.player.display_name}</span>
+            </button>
           )}
         </div>
 
@@ -624,6 +683,7 @@ export default function RoomPage() {
                 myPlayerId={myPlayerId}
                 myTeam={myMembership?.team}
                 isHost={isHost}
+                canEditName={canEditTeamName('A')}
                 team="A"
                 onAssign={handleAssignTeam}
                 onUpdateTeamName={handleUpdateTeamAName}
@@ -643,6 +703,7 @@ export default function RoomPage() {
                 myPlayerId={myPlayerId}
                 myTeam={myMembership?.team}
                 isHost={isHost}
+                canEditName={canEditTeamName('B')}
                 team="B"
                 onAssign={handleAssignTeam}
                 onUpdateTeamName={handleUpdateTeamBName}
@@ -947,6 +1008,50 @@ export default function RoomPage() {
         </div>
       )}
 
+      {/* Player renames themselves in the lobby */}
+      {renameOpen && (
+        <div className={styles.modalOverlay} role="dialog" aria-modal aria-label="Change your name">
+          <form className={styles.modal} onSubmit={handleRenameSubmit}>
+            <h2 className={styles.modalTitle}>✏️ Change Your Name</h2>
+            <p className={styles.modalText}>
+              This is the name teammates and opponents see in the lobby and match.
+            </p>
+            <input
+              className="input"
+              value={renameInput}
+              onChange={e => setRenameInput(e.target.value)}
+              maxLength={24}
+              autoFocus
+              placeholder="Your name"
+              style={{ marginBottom: '10px' }}
+            />
+            {renameError && <p className={styles.modalError}>{renameError}</p>}
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ flex: 1, padding: '12px', fontWeight: 700 }}
+                onClick={() => {
+                  sound.playClick()
+                  setRenameOpen(false)
+                  setRenameError(null)
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                style={{ flex: 1, padding: '12px', fontWeight: 700 }}
+                disabled={!renameInput.trim() || renameInput.trim() === myMembership?.player.display_name}
+              >
+                Save Name
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* This player was removed from the lobby by a captain/host */}
       {lobbyRemoved && (
         <div className={styles.modalOverlay} role="dialog" aria-modal aria-label="Removed from lobby">
@@ -1009,6 +1114,7 @@ function TeamColumn({
   myPlayerId,
   myTeam,
   isHost,
+  canEditName,
   team,
   onAssign,
   onUpdateTeamName,
@@ -1020,6 +1126,7 @@ function TeamColumn({
   myPlayerId: string
   myTeam?: string | null
   isHost: boolean
+  canEditName: boolean
   team: 'A' | 'B'
   onAssign: (playerId: string, team: 'A' | 'B') => void
   onUpdateTeamName: (newName: string) => void
@@ -1061,7 +1168,7 @@ function TeamColumn({
           <div className={styles.teamTitleWrap}>
             <span className={styles.teamIcon}>{team === 'A' ? '🏏' : '⚾'}</span>
             <h3 className={styles.teamLabel}>{label}</h3>
-            {isHost && (
+            {canEditName && (
               <button
                 type="button"
                 className={styles.editTeamBtn}

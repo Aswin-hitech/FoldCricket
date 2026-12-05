@@ -76,10 +76,12 @@ const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
 ]
 
 function getRtcConfiguration(): RTCConfiguration {
+  // Pooling ICE candidates shortens call setup; max-bundle keeps one transport.
+  const base: RTCConfiguration = { iceCandidatePoolSize: 4, bundlePolicy: 'max-bundle' }
   const env = (import.meta as unknown as { env?: Record<string, string> }).env || {}
   if (env.VITE_ICE_SERVERS) {
     try {
-      return { iceServers: JSON.parse(env.VITE_ICE_SERVERS) }
+      return { ...base, iceServers: JSON.parse(env.VITE_ICE_SERVERS) }
     } catch {
       // fallback
     }
@@ -95,7 +97,7 @@ function getRtcConfiguration(): RTCConfiguration {
       credential: env.VITE_TURN_PASSWORD,
     })
   }
-  return { iceServers: servers }
+  return { ...base, iceServers: servers }
 }
 
 function getSenderForKind(
@@ -103,6 +105,22 @@ function getSenderForKind(
   kind: 'audio' | 'video'
 ): RTCRtpSender | undefined {
   return pc.getTransceivers().find((t) => t.receiver.track?.kind === kind)?.sender
+}
+
+// Ask the encoder for a comfortable 720p-ish stream and to degrade resolution
+// (not frame rate) when bandwidth dips, keeping faces smooth on weak links.
+function tuneVideoSender(sender: RTCRtpSender | undefined): void {
+  if (!sender?.getParameters) return
+  try {
+    const params = sender.getParameters()
+    if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
+    params.encodings[0].maxBitrate = 1_500_000
+    params.encodings[0].maxFramerate = 24
+    params.degradationPreference = 'balanced'
+    sender.setParameters(params).catch(() => {})
+  } catch {
+    // Older browsers expose encodings read-only before negotiation.
+  }
 }
 
 // Only the offerer creates transceivers. Pre-creating them on the answering
@@ -1034,12 +1052,21 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: { ideal: 640, max: 1280 },
-          height: { ideal: 480, max: 720 },
-          frameRate: { ideal: 15, max: 24 },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 24, max: 30 },
           facingMode: 'user',
         },
         audio: false,
+      })
+      // Faces move: let the encoder favour smooth motion over razor-sharp
+      // stills, which is what the eye notices on a call.
+      stream.getVideoTracks().forEach((track) => {
+        try {
+          track.contentHint = 'motion'
+        } catch {
+          // contentHint is advisory.
+        }
       })
       videoStreamRef.current = stream
       setCameraError(null)
@@ -1065,9 +1092,11 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
           : videoMode === 'broadcast'
             ? isMediaAuthorized(peerId) && !isVoiceBlockedFor(peerId, blockedRecipients)
             : false)
-      getSenderForKind(pc, 'video')
-        ?.replaceTrack(shouldSend ? track : null)
-        .catch(() => {})
+      const sender = getSenderForKind(pc, 'video')
+      const replaced = shouldSend
+        ? sender?.replaceTrack(track)
+        : sender?.replaceTrack(null)
+      Promise.resolve(replaced).then(() => tuneVideoSender(sender)).catch(() => {})
     })
   }, [videoMode, cameraOn, videoCallPeer, isMediaAuthorized, isVoiceBlockedFor, blockedRecipients, members])
 

@@ -63,6 +63,71 @@ _match_lock = threading.RLock()
 # Player service
 # ---------------------------------------------------------------------------
 
+def _apply_requested_name(player: Player, display_name: Optional[str]) -> None:
+    """
+    A player who explicitly registers with a new name keeps the identity (token,
+    stats) but takes the freshly typed name. Reconnects use player:restore,
+    which never passes through here, so the name is not churned on every
+    reconnect. An empty name leaves the stored name untouched.
+    """
+    candidate = (display_name or "").strip()
+    if not candidate or candidate == player.display_name:
+        return
+    ok, _reason = validate_display_name(candidate)
+    if not ok:
+        raise ValueError(_reason)
+    player.display_name = candidate
+    repo.save_player(player)
+
+
+def rename_player(player: Player, new_name: str) -> Player:
+    """Self-service rename inside the lobby."""
+    ok, reason = validate_display_name(new_name)
+    if not ok:
+        raise ValueError(reason)
+    player.display_name = new_name.strip()
+    repo.save_player(player)
+    return player
+
+
+def apply_team_default_names(room: Room, old_name: str, new_name: str) -> None:
+    """Keep auto-generated "<Player>'s Team" labels in step with a rename."""
+    old_label = f"{(old_name or '').strip()}'s Team"
+    new_label = f"{(new_name or '').strip()}'s Team"
+    changed = False
+    if room.team_a_name == old_label:
+        room.team_a_name = new_label
+        changed = True
+    if room.team_b_name == old_label:
+        room.team_b_name = new_label
+        changed = True
+    if changed:
+        repo.save_room(room)
+
+
+def can_edit_team_name(room: Room, player_id: str, team: str) -> bool:
+    """
+    The link sender (host) owns both team names. Otherwise a team may be
+    renamed by its captain, or - when the team has no explicit captain - by the
+    earliest-joined member, which is the team's de facto leader.
+    """
+    if team not in ("A", "B"):
+        return False
+    mem = repo.get_membership(room.id, player_id)
+    if not mem or mem.team is None:
+        return False
+    if mem.is_host:
+        return True
+    if mem.team != team:
+        return False
+    if mem.is_captain:
+        return True
+    team_members = [m for m in repo.get_room_members(room.id) if m.team == team]
+    if any(m.is_captain for m in team_members):
+        return False
+    return bool(team_members) and team_members[0].player_id == player_id
+
+
 def create_or_restore_player(
     display_name: str,
     session_token: Optional[str] = None,
@@ -84,6 +149,7 @@ def create_or_restore_player(
             if user_id and existing.user_id != user_id:
                 existing.user_id = user_id
                 repo.save_player(existing)
+            _apply_requested_name(existing, display_name)
             return existing, False
 
     if user_id:
@@ -95,6 +161,7 @@ def create_or_restore_player(
                 and existing.socket_id != current_socket_id
             )
             if not owned_by_live_socket:
+                _apply_requested_name(existing, display_name)
                 return existing, False
 
     ok, reason = validate_display_name(display_name)

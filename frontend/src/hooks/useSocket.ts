@@ -74,11 +74,14 @@ interface UseSocketReturn {
   lobbyLeft: LobbyAck | null
   lobbyRemoved: LobbyRemovedNotice | null
   lobbyRemoveAck: LobbyAck | null
+  renameAck: (LobbyAck & { display_name?: string }) | null
+  clearRenameAck: () => void
   clearLobbyLeft: () => void
   clearLobbyRemoved: () => void
   clearLobbyRemoveAck: () => void
   leaveLobby: (roomId: string) => void
   removePlayerFromLobby: (roomId: string, playerId: string) => void
+  renamePlayer: (roomId: string, displayName: string) => void
   /** Current server time in ms (accounts for device clock skew). */
   serverNow: () => number
 
@@ -142,6 +145,7 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
   const [lobbyLeft, setLobbyLeft] = useState<LobbyAck | null>(null)
   const [lobbyRemoved, setLobbyRemoved] = useState<LobbyRemovedNotice | null>(null)
   const [lobbyRemoveAck, setLobbyRemoveAck] = useState<LobbyAck | null>(null)
+  const [renameAck, setRenameAck] = useState<(LobbyAck & { display_name?: string }) | null>(null)
   const lastSnapshotVersionRef = useRef<number>(-1)
   const lastSnapshotMatchIdRef = useRef<string | null>(null)
   // The room this page is actually rendering. Snapshots for any other room the
@@ -370,6 +374,10 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
     const onLobbyLeft = (data: LobbyAck) => setLobbyLeft(data)
     const onLobbyRemoved = (data: LobbyRemovedNotice) => setLobbyRemoved(data)
     const onLobbyRemoveAck = (data: LobbyAck) => setLobbyRemoveAck(data)
+    const onPlayerRenamed = (data: { success: boolean; error?: string; display_name?: string }) => {
+      setRenameAck(data)
+      if (!data?.success && data?.error) setLastError(data.error)
+    }
 
     const onCrossTeamRequested = (req: CrossTeamVoiceRequest) => {
       setCrossTeamRequests((prev) => {
@@ -498,6 +506,7 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
     s.on('lobby:left', onLobbyLeft)
     s.on('lobby:removed', onLobbyRemoved)
     s.on('lobby:remove_ack', onLobbyRemoveAck)
+    s.on('player:renamed', onPlayerRenamed)
 
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
@@ -583,6 +592,7 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
       s.off('lobby:left', onLobbyLeft)
       s.off('lobby:removed', onLobbyRemoved)
       s.off('lobby:remove_ack', onLobbyRemoveAck)
+      s.off('player:renamed', onPlayerRenamed)
     }
   }, [])
 
@@ -685,9 +695,15 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
     socketRef.current.emit('lobby:remove_player', { room_id: roomId, player_id: playerId })
   }, [])
 
+  const renamePlayer = useCallback((roomId: string, displayName: string) => {
+    setRenameAck(null)
+    socketRef.current.emit('player:rename', { room_id: roomId, display_name: displayName })
+  }, [])
+
   const clearLobbyLeft = useCallback(() => setLobbyLeft(null), [])
   const clearLobbyRemoved = useCallback(() => setLobbyRemoved(null), [])
   const clearLobbyRemoveAck = useCallback(() => setLobbyRemoveAck(null), [])
+  const clearRenameAck = useCallback(() => setRenameAck(null), [])
 
   const assignTeam = useCallback((roomId: string, playerId: string, team: string) => {
     socketRef.current.emit('team:assign', { room_id: roomId, player_id: playerId, team })
@@ -791,11 +807,14 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
     lobbyLeft,
     lobbyRemoved,
     lobbyRemoveAck,
+    renameAck,
     clearLobbyLeft,
     clearLobbyRemoved,
     clearLobbyRemoveAck,
+    clearRenameAck,
     leaveLobby,
     removePlayerFromLobby,
+    renamePlayer,
     serverNow,
     register,
     createRoom,

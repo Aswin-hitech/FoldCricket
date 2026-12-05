@@ -9,6 +9,8 @@ import { useSocket } from '../../hooks/useSocket'
 import { ThemeToggle } from '../../context/ThemeContext'
 import { Footer } from '../components/Footer'
 import { CelebrationEffects } from '../components/CelebrationEffects'
+import { ScorecardView } from '../components/ScorecardView'
+import { buildMatchScorecard } from '../../utils/scorecard'
 import { FirstGameFeedbackModal } from '../components/FirstGameFeedbackModal'
 import { sound } from '../../services/sound'
 import { vibration } from '../../services/vibration'
@@ -22,7 +24,8 @@ export default function ResultPage() {
   const { snapshot, syncRoom, rematchRoom, updateVoiceState } = useSocket(sessionToken)
   const myPlayerId = snapshot?.self_player_id || localStorage.getItem('hcl_player_id') || ''
 
-  const [countdown, setCountdown] = useState(30)
+  // The scorecard stays on screen for a full 50 seconds after the match ends.
+  const [countdown, setCountdown] = useState(50)
   const [showFeedbackModal, setShowFeedbackModal] = useState(false)
 
   // The match is over: release the microphone and every voice transport, and
@@ -32,16 +35,9 @@ export default function ResultPage() {
     if (roomId) updateVoiceState(roomId, false, true)
   }, [roomId, updateVoiceState])
 
-  // First game check: prompt feedback modal for new players
-  useEffect(() => {
-    const feedbackDone = localStorage.getItem('hcl_feedback_submitted') === 'true'
-    if (!feedbackDone) {
-      const timer = setTimeout(() => {
-        setShowFeedbackModal(true)
-      }, 1000)
-      return () => clearTimeout(timer)
-    }
-  }, [])
+  // The scorecard must stay unobstructed for its full 50-second window, so the
+  // first-game feedback report is offered via the action button instead of
+  // popping over the scorecard automatically.
 
   useEffect(() => {
     if (roomId) {
@@ -73,6 +69,10 @@ export default function ResultPage() {
   const teamATotal = match?.team_a_runs ?? 0
   const teamBTotal = match?.team_b_runs ?? 0
   const winner = match?.winner
+
+  const scorecard = match
+    ? buildMatchScorecard(match, members, snapshot?.recent_deliveries ?? [])
+    : null
 
   const isTie = winner === 'TIE'
   const isWin = !!myTeam && winner === myTeam
@@ -181,28 +181,34 @@ export default function ResultPage() {
           </div>
         )}
 
-        {/* Scorecard */}
-        <div className={styles.scorecard}>
-          <TeamScore
-            label={match?.team_a_name || 'Team A'}
-            team="A"
-            runs={teamATotal}
-            wickets={match?.team_a_wickets ?? 0}
-            isWinner={winner === 'A'}
-            players={teamA.map(m => m.player.display_name)}
-            isMyTeam={myTeam === 'A'}
-          />
-          <div className={styles.vs}>VS</div>
-          <TeamScore
-            label={match?.team_b_name || 'Team B'}
-            team="B"
-            runs={teamBTotal}
-            wickets={match?.team_b_wickets ?? 0}
-            isWinner={winner === 'B'}
-            players={teamB.map(m => m.player.display_name)}
-            isMyTeam={myTeam === 'B'}
-          />
-        </div>
+        {/* Full professional scorecard: both teams, Player of the Match, win reason */}
+        {scorecard ? (
+          <div className={styles.fullScorecard}>
+            <ScorecardView scorecard={scorecard} myTeam={myTeam} />
+          </div>
+        ) : (
+          <div className={styles.scorecard}>
+            <TeamScore
+              label={match?.team_a_name || 'Team A'}
+              team="A"
+              runs={teamATotal}
+              wickets={match?.team_a_wickets ?? 0}
+              isWinner={winner === 'A'}
+              players={teamA.map(m => m.player.display_name)}
+              isMyTeam={myTeam === 'A'}
+            />
+            <div className={styles.vs}>VS</div>
+            <TeamScore
+              label={match?.team_b_name || 'Team B'}
+              team="B"
+              runs={teamBTotal}
+              wickets={match?.team_b_wickets ?? 0}
+              isWinner={winner === 'B'}
+              players={teamB.map(m => m.player.display_name)}
+              isMyTeam={myTeam === 'B'}
+            />
+          </div>
+        )}
 
         {/* Thank You Section */}
         <div className={styles.thankYouCard}>

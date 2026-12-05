@@ -110,6 +110,7 @@ video_call_rate_limiter = SimpleRateLimiter(max_tokens=6, refill_per_second=0.5)
 voice_signal_rate_limiter = SimpleRateLimiter(max_tokens=120, refill_per_second=20.0)
 voice_request_rate_limiter = SimpleRateLimiter(max_tokens=6, refill_per_second=0.2)
 register_rate_limiter = SimpleRateLimiter(max_tokens=10, refill_per_second=0.2)
+profile_rate_limiter = SimpleRateLimiter(max_tokens=8, refill_per_second=0.5)
 feedback_rate_limiter = SimpleRateLimiter(max_tokens=3, refill_per_second=0.02)
 room_lookup_rate_limiter = SimpleRateLimiter(max_tokens=60, refill_per_second=1.0)
 

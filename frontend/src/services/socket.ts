@@ -122,6 +122,7 @@ export function getSocket(sessionToken?: string): Socket {
     })
     socket.on('player:registered', persistIdentity)
     socket.on('player:restored', persistIdentity)
+    socket.on('player:renamed', persistIdentity)
     bindLifecycleWake(socket)
   } else {
     socket.auth = handshake ?? {}

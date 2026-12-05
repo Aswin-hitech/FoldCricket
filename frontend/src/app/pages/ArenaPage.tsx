@@ -23,6 +23,9 @@ import { VoiceChat } from '../components/VoiceChat'
 import { voiceSession } from '../../services/voiceSession'
 import { PitchAnimation } from '../components/PitchAnimation'
 import { CelebrationEffects } from '../components/CelebrationEffects'
+import { DancingDolls } from '../components/DancingDolls'
+import { ScorecardModal } from '../components/ScorecardModal'
+import { buildMatchScorecard } from '../../utils/scorecard'
 import { formatPlayerWithTeam, getTeamRoleLabel } from '../../utils/teamLabels'
 import type { DeliveryReveal, MatchInfo, MemberInfo, ResolvedDelivery } from '../../services/types'
 import styles from './ArenaPage.module.css'
@@ -128,6 +131,7 @@ export default function ArenaPage() {
   const [breakCountdown, setBreakCountdown] = useState<number>(10)
   const [activeMobileTab, setActiveMobileTab] = useState<'game' | 'chat' | 'teams'>('game')
   const [isVoiceListOpen, setIsVoiceListOpen] = useState(false)
+  const [showScorecard, setShowScorecard] = useState(false)
 
   // Entry pop-up mic prompt. The voice session survives the lobby → arena
   // transition, so the nudge is pointless (and confusing) once the mic is live.
@@ -165,6 +169,13 @@ export default function ArenaPage() {
   const isCaptain = myMembership?.is_captain ?? false
   const isPaused = snapshot?.room?.status === 'PAUSED' || snapshot?.room?.is_paused || (pausedInfo?.paused ?? false)
   const isTeamMatch = snapshot?.room?.mode === 'TEAM'
+
+  // Both team scorecards plus the Player-of-the-Match pick, built from the
+  // deliveries the snapshot already carries — nothing is fabricated client-side.
+  const scorecard = useMemo(
+    () => (match ? buildMatchScorecard(match, members, recentDeliveries) : null),
+    [match, members, recentDeliveries],
+  )
 
   // Arena entry gate: no delivery starts until every connected player
   // explicitly confirms they are ready for the first ball.
@@ -986,6 +997,16 @@ export default function ArenaPage() {
                 {isPaused ? '▶️ Resume' : '⏸️ Pause'}
               </button>
             )}
+
+            {/* Match scorecard tab: both innings, live stats, Player of the Match */}
+            <button
+              type="button"
+              className={`${styles.navBtn} ${showScorecard ? styles.activeNavBtn : ''}`}
+              onClick={() => setShowScorecard(true)}
+              title="Open match scorecard"
+            >
+              📋 Scorecard
+            </button>
 
             {/* Chat Drawer Toggle with unread counter */}
             <button
@@ -2073,6 +2094,19 @@ export default function ArenaPage() {
                 </button>
               )}
 
+              {/* Match Scorecard (both teams) */}
+              <button
+                type="button"
+                className={styles.mobileMenuItem}
+                onClick={() => {
+                  setShowScorecard(true)
+                  setIsMobileMenuOpen(false)
+                }}
+              >
+                <span>📋 Match Scorecard</span>
+                <span className={styles.mobileItemSub}>Both teams, live stats & Player of the Match</span>
+              </button>
+
               {/* Match Chat Button */}
               <button
                 type="button"
@@ -2140,6 +2174,19 @@ export default function ArenaPage() {
           </div>
         </div>
       )}
+
+      {/* Full-screen scorecard tab */}
+      <ScorecardModal
+        open={showScorecard}
+        onClose={() => setShowScorecard(false)}
+        scorecard={scorecard}
+        myTeam={myMembership?.team ?? null}
+      />
+
+      {/* Dancing dolls for boundaries (4 and 6) */}
+      <DancingDolls
+        trigger={celebrationTrigger === 'FOUR' || celebrationTrigger === 'SIX' ? celebrationTrigger : null}
+      />
 
       {/* Celebration Particle Effects on 4, 6, Wicket, and Match Win */}
       <CelebrationEffects

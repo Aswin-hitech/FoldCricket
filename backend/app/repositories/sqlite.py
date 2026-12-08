@@ -308,6 +308,35 @@ def init_db() -> None:
                 completed_at TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS feedback_reports (
+                id TEXT PRIMARY KEY,
+                player_id TEXT NOT NULL,
+                player_name TEXT NOT NULL,
+                rating INTEGER NOT NULL,
+                feedback_text TEXT NOT NULL DEFAULT '',
+                categories TEXT NOT NULL DEFAULT '[]',
+                room_code TEXT,
+                match_summary TEXT,
+                metadata TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS creator_ai_reviews (
+                id TEXT PRIMARY KEY,
+                window_days INTEGER NOT NULL DEFAULT 7,
+                mode_filter TEXT,
+                health_score INTEGER NOT NULL,
+                grade TEXT NOT NULL,
+                engine TEXT NOT NULL,
+                headline TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                highlights TEXT NOT NULL DEFAULT '[]',
+                recommendations TEXT NOT NULL DEFAULT '[]',
+                sentiment TEXT NOT NULL DEFAULT '{}',
+                metrics_snapshot TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_memberships_room ON memberships(room_id);
             CREATE INDEX IF NOT EXISTS idx_matches_room ON matches(room_id);
             CREATE INDEX IF NOT EXISTS idx_deliveries_match ON deliveries(match_id);
@@ -325,6 +354,8 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_play_requests_requester ON play_requests(requester_id, status);
             CREATE INDEX IF NOT EXISTS idx_match_history_started ON match_history(started_at);
             CREATE INDEX IF NOT EXISTS idx_match_history_completed ON match_history(completed_at);
+            CREATE INDEX IF NOT EXISTS idx_feedback_reports_created ON feedback_reports(created_at);
+            CREATE INDEX IF NOT EXISTS idx_creator_ai_reviews_created ON creator_ai_reviews(created_at);
             """
         )
         try:
@@ -379,11 +410,11 @@ def _backfill_match_history() -> None:
                 m.team_a_runs, m.team_a_wickets, m.team_b_runs, m.team_b_wickets,
                 m.winner, m.result_summary, m.overs, m.target,
                 CASE WHEN m.winner IS NOT NULL
-                    THEN (SELECT COUNT(*) FROM deliveries d WHERE d.match_id = m.id)
+                    THEN (SELECT COUNT(*) FROM deliveries d WHERE d.match_id = m.id AND d.committed = 1)
                     ELSE 0 END,
                 CASE WHEN m.winner IS NOT NULL
                     THEN (SELECT COUNT(*) FROM deliveries d
-                          WHERE d.match_id = m.id AND d.result = 'TIMEOUT')
+                          WHERE d.match_id = m.id AND d.committed = 1 AND d.result = 'TIMEOUT')
                     ELSE 0 END,
                 m.team_a_runs + m.team_b_runs,
                 1, 1,
@@ -464,7 +495,7 @@ def _upsert_match_history(conn: sqlite3.Connection, match: Match) -> None:
             SELECT COUNT(*) AS n,
                    COALESCE(SUM(CASE WHEN result = 'TIMEOUT' THEN 1 ELSE 0 END), 0) AS dead,
                    MAX(created_at) AS last_at
-            FROM deliveries WHERE match_id = ?
+            FROM deliveries WHERE match_id = ? AND committed = 1
             """,
             (match.id,),
         ).fetchone()
@@ -1539,6 +1570,8 @@ def clear_all() -> None:
         _matches_cache.clear()
         _deliveries_cache.clear()
         with _get_connection() as conn:
+            conn.execute("DELETE FROM creator_ai_reviews;")
+            conn.execute("DELETE FROM feedback_reports;")
             conn.execute("DELETE FROM match_history;")
             conn.execute("DELETE FROM voice_permissions;")
             conn.execute("DELETE FROM deliveries;")
@@ -1553,6 +1586,184 @@ def clear_all() -> None:
             conn.execute("DELETE FROM friendships;")
             conn.execute("DELETE FROM user_sessions;")
             conn.execute("DELETE FROM users;")
+
+
+# ---------------------------------------------------------------------------
+# Feedback & AI Review persistence
+# ---------------------------------------------------------------------------
+
+def save_feedback_report(
+    *,
+    report_id: str,
+    player_id: str,
+    player_name: str,
+    rating: int,
+    feedback_text: str,
+    categories: list[str],
+    room_code: Optional[str] = None,
+    match_summary: Optional[str] = None,
+    metadata: Optional[dict] = None,
+    created_at: Optional[str] = None,
+) -> dict:
+    created = created_at or datetime.utcnow().isoformat() + "Z"
+    clean_categories = [str(c)[:48] for c in (categories or []) if isinstance(c, str) and c][:10]
+    meta_dict = metadata if isinstance(metadata, dict) else {}
+    summary_val = match_summary or (
+        str(meta_dict.get("match_summary"))[:240]
+        if meta_dict.get("match_summary")
+        else None
+    )
+    with _lock, _get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO feedback_reports (
+                id, player_id, player_name, rating, feedback_text,
+                categories, room_code, match_summary, metadata, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO NOTHING
+            """,
+            (
+                report_id,
+                str(player_id or "unknown")[:64],
+                str(player_name or "Anonymous Player")[:48],
+                max(1, min(5, int(rating))),
+                str(feedback_text or "")[:2000],
+                json.dumps(clean_categories),
+                str(room_code)[:16] if room_code else None,
+                summary_val,
+                json.dumps(meta_dict),
+                created,
+            ),
+        )
+    return {
+        "id": report_id,
+        "player_id": str(player_id or "unknown")[:64],
+        "player_name": str(player_name or "Anonymous Player")[:48],
+        "rating": max(1, min(5, int(rating))),
+        "feedback_text": str(feedback_text or "")[:600],
+        "categories": clean_categories,
+        "room_code": str(room_code)[:16] if room_code else None,
+        "match_summary": summary_val,
+        "created_at": created,
+        "source": "local",
+    }
+
+
+def list_feedback_reports(limit: int = 100) -> list[dict]:
+    with _lock, _get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, player_id, player_name, rating, feedback_text,
+                   categories, room_code, match_summary, created_at
+            FROM feedback_reports
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (max(1, min(int(limit), 500)),),
+        ).fetchall()
+    items = []
+    for row in rows:
+        try:
+            cats = json.loads(row["categories"]) if row["categories"] else []
+        except Exception:
+            cats = []
+        items.append(
+            {
+                "id": row["id"],
+                "player_id": row["player_id"],
+                "player_name": row["player_name"],
+                "rating": int(row["rating"]),
+                "feedback_text": row["feedback_text"],
+                "categories": [str(c)[:48] for c in cats if isinstance(c, str)][:10],
+                "room_code": row["room_code"],
+                "match_summary": row["match_summary"],
+                "created_at": row["created_at"],
+                "source": "local",
+            }
+        )
+    return items
+
+
+def save_creator_ai_review(review: dict) -> dict:
+    with _lock, _get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO creator_ai_reviews (
+                id, window_days, mode_filter, health_score, grade, engine,
+                headline, summary, highlights, recommendations, sentiment,
+                metrics_snapshot, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                health_score=excluded.health_score,
+                grade=excluded.grade,
+                engine=excluded.engine,
+                headline=excluded.headline,
+                summary=excluded.summary,
+                highlights=excluded.highlights,
+                recommendations=excluded.recommendations,
+                sentiment=excluded.sentiment,
+                metrics_snapshot=excluded.metrics_snapshot
+            """,
+            (
+                review["id"],
+                int(review.get("window_days", 7)),
+                review.get("mode_filter"),
+                int(review.get("health_score", 0)),
+                str(review.get("grade", "B")),
+                str(review.get("engine", "analyst")),
+                str(review.get("headline", "")),
+                str(review.get("summary", "")),
+                json.dumps(review.get("highlights", [])),
+                json.dumps(review.get("recommendations", [])),
+                json.dumps(review.get("sentiment", {})),
+                json.dumps(review.get("metrics_snapshot", {})),
+                review["created_at"],
+            ),
+        )
+    return review
+
+
+def list_creator_ai_reviews(limit: int = 10) -> list[dict]:
+    with _lock, _get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, window_days, mode_filter, health_score, grade, engine,
+                   headline, summary, highlights, recommendations, sentiment,
+                   metrics_snapshot, created_at
+            FROM creator_ai_reviews
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (max(1, min(int(limit), 50)),),
+        ).fetchall()
+    reviews = []
+    for row in rows:
+        def _load_json(raw, fallback):
+            try:
+                return json.loads(raw) if raw else fallback
+            except Exception:
+                return fallback
+
+        reviews.append(
+            {
+                "id": row["id"],
+                "window_days": int(row["window_days"]),
+                "mode_filter": row["mode_filter"],
+                "health_score": int(row["health_score"]),
+                "grade": row["grade"],
+                "engine": row["engine"],
+                "headline": row["headline"],
+                "summary": row["summary"],
+                "highlights": _load_json(row["highlights"], []),
+                "recommendations": _load_json(row["recommendations"], []),
+                "sentiment": _load_json(row["sentiment"], {}),
+                "metrics_snapshot": _load_json(row["metrics_snapshot"], {}),
+                "created_at": row["created_at"],
+            }
+        )
+    return reviews
 
 
 # Aliases for interface compatibility

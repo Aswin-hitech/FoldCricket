@@ -85,6 +85,9 @@ export interface RecentMatch {
   team_b_score: string
   winner: 'A' | 'B' | 'TIE' | null
   result_summary: string | null
+  overs?: number
+  deliveries?: number
+  dead_balls?: number
   created_at: string
   duration_minutes: number | null
 }
@@ -93,11 +96,16 @@ export interface TopBatter {
   name: string
   balls: number
   runs: number
+  fours?: number
+  sixes?: number
+  outs?: number
 }
 
 export interface TopBowler {
   name: string
   wickets: number
+  balls?: number
+  runs_conceded?: number
 }
 
 export interface HighestTeamScore {
@@ -144,8 +152,15 @@ export interface CompletedGame {
   team_b: string
   team_a_score: string
   team_b_score: string
+  team_a_runs?: number
+  team_b_runs?: number
   winner: 'A' | 'B' | 'TIE' | null
   result_summary: string | null
+  overs?: number
+  deliveries?: number
+  dead_balls?: number
+  total_runs?: number
+  duration_minutes?: number | null
   played_at: string
 }
 
@@ -188,12 +203,16 @@ export interface FeedbackCategory {
 }
 
 export interface FeedbackEntry {
+  id?: string
+  player_id?: string | null
   player_name: string
   rating: number | null
   feedback_text: string
   categories: string[]
   room_code: string | null
+  match_summary?: string | null
   created_at: string | null
+  source?: 'local' | 'supabase'
 }
 
 export interface FeedbackSummary {
@@ -233,6 +252,60 @@ export interface VisitStats {
 
 export type AnalyticsSource = 'supabase' | 'unavailable' | 'not_configured'
 
+export interface StorageHealth {
+  match_history_rows: number
+  live_match_rows: number
+  delivery_rows: number
+  player_stat_rows: number
+  feedback_rows: number
+  ai_review_rows: number
+}
+
+export interface AiReviewHighlight {
+  id: string
+  area: string
+  title: string
+  status: 'strong' | 'watch' | 'action'
+  metric: string
+  detail: string
+}
+
+export interface AiReviewRecommendation {
+  priority: 'P1' | 'P2' | 'P3'
+  title: string
+  rationale: string
+}
+
+export interface AiReviewSentiment {
+  positive: number
+  neutral: number
+  critical: number
+  average_rating: number | null
+  top_themes: string[]
+}
+
+export interface AiReview {
+  id: string
+  window_days: number
+  mode_filter: CreatorMode | null
+  health_score: number
+  grade: string
+  engine: string
+  headline: string
+  summary: string
+  highlights: AiReviewHighlight[]
+  recommendations: AiReviewRecommendation[]
+  sentiment: AiReviewSentiment
+  metrics_snapshot: Record<string, number | null>
+  created_at: string
+}
+
+export interface AiReviewBundle {
+  latest: AiReview
+  history: AiReview[]
+  total_stored: number
+}
+
 export interface CreatorInsights {
   days: number
   window_start: string
@@ -242,6 +315,7 @@ export interface CreatorInsights {
   activity: ActivityPoint[]
   hourly: HourlyPoint[]
   delivery_mix: Record<string, number>
+  wicket_mix?: Record<string, number>
   live: LiveRoom[]
   recent_matches: RecentMatch[]
   top_batters: TopBatter[]
@@ -250,6 +324,8 @@ export interface CreatorInsights {
   community: CommunityStats
   feedback: FeedbackSummary
   visits: VisitStats
+  storage?: StorageHealth
+  ai_reviews?: AiReviewBundle
   analytics_source: AnalyticsSource
   analytics_updated_at: string | null
 }
@@ -294,11 +370,13 @@ export async function loginCreator(
 export async function fetchCreatorInsights(
   days: number,
   token: string,
-  filters: Partial<CreatorFilters> = {}
+  filters: Partial<CreatorFilters> = {},
+  options: { refresh?: boolean } = {}
 ): Promise<CreatorInsights> {
   const params = new URLSearchParams({ days: String(days) })
   if (filters.mode) params.set('mode', filters.mode)
   if (filters.date) params.set('date', filters.date)
+  if (options.refresh) params.set('refresh', '1')
 
   const response = await fetch(`${BACKEND_URL}/api/creator/insights?${params.toString()}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -307,4 +385,23 @@ export async function fetchCreatorInsights(
 
   if (!response.ok) throw await parseError(response)
   return (await response.json()) as CreatorInsights
+}
+
+export async function generateCreatorAiReview(
+  days: number,
+  token: string,
+  filters: Partial<CreatorFilters> = {}
+): Promise<AiReviewBundle> {
+  const params = new URLSearchParams({ days: String(days) })
+  if (filters.mode) params.set('mode', filters.mode)
+  if (filters.date) params.set('date', filters.date)
+
+  const response = await fetch(`${BACKEND_URL}/api/creator/ai-review?${params.toString()}`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    cache: 'no-store',
+  })
+
+  if (!response.ok) throw await parseError(response)
+  return (await response.json()) as AiReviewBundle
 }

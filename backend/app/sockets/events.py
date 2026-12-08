@@ -1862,14 +1862,29 @@ def on_feedback_submit(data):
 
     headers = {k.lower(): v for k, v in request.headers.items()}
     client_ip = get_client_ip(headers, request.remote_addr)
+    feedback_text = sanitize_text(data.get("feedback_text", ""), 2000)
+    room_code = sanitize_text(data.get("room_code"), 16) or None
+
+    from ..repositories import sqlite as sqlite_repo
+
+    sqlite_repo.save_feedback_report(
+        report_id=str(uuid.uuid4()),
+        player_id=player_id,
+        player_name=player_name,
+        rating=rating,
+        feedback_text=feedback_text,
+        categories=categories,
+        room_code=room_code,
+        metadata=metadata,
+    )
 
     log_feedback_to_supabase_async(
         player_id=player_id,
         player_name=player_name,
         rating=rating,
-        feedback_text=sanitize_text(data.get("feedback_text", ""), 2000),
+        feedback_text=feedback_text,
         categories=categories,
-        room_code=sanitize_text(data.get("room_code"), 16) or None,
+        room_code=room_code,
         client_ip=client_ip,
         headers=headers,
         metadata=metadata,

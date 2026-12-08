@@ -25,17 +25,10 @@
   --color-border-subtle: rgba(15, 23, 42, 0.06);
   --color-header-bg: rgba(255, 255, 255, 0.86);
 
-  /* Page Gradients */
-  --bg-gradient-page:
-    radial-gradient(1000px 420px at 15% -5%, rgba(37, 99, 235, 0.08), transparent 65%),
-    radial-gradient(900px 420px at 90% 0%, rgba(234, 88, 12, 0.06), transparent 60%),
-    #f3f5f9;
-  --bg-gradient-arena:
-    radial-gradient(900px 400px at 20% 0%, rgba(37, 99, 235, 0.09), transparent 65%),
-    #f3f5f9;
-  --bg-gradient-result:
-    radial-gradient(900px 420px at 50% 0%, rgba(16, 185, 129, 0.1), transparent 62%),
-    #f3f5f9;
+  /* Page Gradients – Light Blue -> Pinch of Pink -> White (Top-Left to Bottom-Right) */
+  --bg-gradient-page: linear-gradient(135deg, #cbe5ff 0%, #e4f1ff 38%, #fbe8f4 66%, #ffffff 100%);
+  --bg-gradient-arena: linear-gradient(135deg, #cbe5ff 0%, #e4f1ff 38%, #fbe8f4 66%, #ffffff 100%);
+  --bg-gradient-result: linear-gradient(135deg, #cbe5ff 0%, #e4f1ff 38%, #fbe8f4 66%, #ffffff 100%);
 
   /* Teams & Accents */
   --color-team-a: #2563eb;
@@ -155,7 +148,9 @@ html {
 
 body {
   font-family: var(--font-body);
+  background: var(--bg-gradient-page);
   background-color: var(--color-bg);
+  background-attachment: fixed;
   color: var(--color-text);
   min-height: 100vh;
   min-height: 100dvh;

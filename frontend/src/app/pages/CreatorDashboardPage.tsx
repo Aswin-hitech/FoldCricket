@@ -1,9 +1,10 @@
 /**
- * Creator Dashboard – interactive platform insights for the creator.
+ * Creator Dashboard – interactive platform insights, durable results & AI reviews.
  *
- * Cross-filterable like a BI report: the mode donut slices the report, clicking
- * a day on a trend chart drills through to an hourly breakdown, and every
- * table can be sorted. Data comes from /api/creator/insights.
+ * Cross-filterable like a BI report: workspace tabs focus sections, the mode
+ * donut slices the report, clicking a day on a trend chart drills through to an
+ * hourly breakdown, every table sorts/searches, and stored AI reviews + player
+ * reviews can be inspected and regenerated on demand.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,10 +13,14 @@ import { ThemeToggle } from '../../context/ThemeContext'
 import {
   CreatorApiError,
   fetchCreatorInsights,
+  generateCreatorAiReview,
   loginCreator,
   type ActivityPoint,
+  type AiReview,
+  type AiReviewBundle,
   type AnalyticsSource,
   type CommunityStats,
+  type CompletedGame,
   type CreatorFilters,
   type CreatorInsights,
   type CreatorMode,
@@ -24,6 +29,7 @@ import {
   type LifetimeStats,
   type LiveRoom,
   type RecentMatch,
+  type StorageHealth,
   type VisitStats,
 } from '../../services/creator'
 import styles from './CreatorDashboardPage.module.css'
@@ -35,6 +41,23 @@ const RANGES = [7, 14, 30] as const
 
 type Gate = 'ok' | 'needs_login' | 'not_configured'
 type Drill = { kind: 'day'; date: string } | { kind: 'match'; match: RecentMatch }
+type WorkspaceTab = 'all' | 'reviews' | 'results' | 'gameplay' | 'traffic'
+type TrendMetricKey = 'matches' | 'deliveries' | 'runs' | 'batters' | 'new_players' | 'dead_balls'
+
+const TREND_METRICS: {
+  key: TrendMetricKey
+  label: string
+  unit: string
+  accent: string
+  pick: (point: ActivityPoint) => number
+}[] = [
+  { key: 'matches', label: 'Matches', unit: 'matches', accent: 'var(--color-team-a)', pick: p => p.matches },
+  { key: 'deliveries', label: 'Deliveries', unit: 'deliveries', accent: 'var(--color-team-b)', pick: p => p.deliveries },
+  { key: 'runs', label: 'Runs', unit: 'runs', accent: 'var(--color-warning)', pick: p => p.runs },
+  { key: 'batters', label: 'Active batters', unit: 'batters', accent: 'var(--color-info)', pick: p => p.batters },
+  { key: 'new_players', label: 'New players', unit: 'players', accent: 'var(--color-success)', pick: p => p.new_players },
+  { key: 'dead_balls', label: 'Dead balls', unit: 'dead balls', accent: 'var(--color-danger)', pick: p => p.dead_balls },
+]
 
 function asUtc(iso: string): Date {
   return new Date(/[zZ]|[+-]\d{2}:\d{2}$/.test(iso) ? iso : `${iso}Z`)
@@ -79,7 +102,7 @@ function humanStatus(status: string): string {
   return status.replace(/_/g, ' ').toLowerCase()
 }
 
-function winnerLabel(match: RecentMatch): string {
+function winnerLabel(match: Pick<RecentMatch, 'winner' | 'team_a' | 'team_b'>): string {
   if (match.winner === 'A') return match.team_a
   if (match.winner === 'B') return match.team_b
   if (match.winner === 'TIE') return 'Tie'
@@ -95,6 +118,26 @@ function movingAverage(values: number[], window = 7): number[] {
     const slice = values.slice(Math.max(0, index - window + 1), index + 1)
     return slice.reduce((sum, value) => sum + value, 0) / slice.length
   })
+}
+
+function completedGameToRecentMatch(game: CompletedGame): RecentMatch {
+  return {
+    id: game.id,
+    join_code: game.join_code || '—',
+    mode: game.mode || 'SOLO',
+    completed: true,
+    team_a: game.team_a || 'Team A',
+    team_b: game.team_b || 'Team B',
+    team_a_score: game.team_a_score,
+    team_b_score: game.team_b_score,
+    winner: game.winner,
+    result_summary: game.result_summary,
+    overs: game.overs,
+    deliveries: game.deliveries,
+    dead_balls: game.dead_balls,
+    created_at: game.played_at,
+    duration_minutes: game.duration_minutes ?? null,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -180,17 +223,299 @@ const KpiCard: React.FC<{
   </div>
 )
 
+// ---------------------------------------------------------------------------
+// Storage health & verification strip
+// ---------------------------------------------------------------------------
+
+const StorageStrip: React.FC<{
+  storage?: StorageHealth
+  feedbackTotal: number
+  aiTotal: number
+  source: AnalyticsSource
+}> = ({ storage, feedbackTotal, aiTotal, source }) => {
+  const pills = [
+    {
+      label: 'Match History',
+      value: `${(storage?.match_history_rows ?? 0).toLocaleString()} matches`,
+      ok: true,
+    },
+    {
+      label: 'Ball Telemetry',
+      value: `${(storage?.delivery_rows ?? 0).toLocaleString()} deliveries`,
+      ok: true,
+    },
+    {
+      label: 'Player Stats',
+      value: `${(storage?.player_stat_rows ?? 0).toLocaleString()} stat rows`,
+      ok: true,
+    },
+    {
+      label: 'Player Reviews',
+      value: `${feedbackTotal.toLocaleString()} total (${storage?.feedback_rows ?? 0} local)`,
+      ok: true,
+    },
+    {
+      label: 'AI Reviews',
+      value: `${aiTotal.toLocaleString()} stored`,
+      ok: aiTotal > 0,
+    },
+    {
+      label: 'Visit Logs',
+      value:
+        source === 'supabase'
+          ? 'Supabase synced'
+          : source === 'not_configured'
+            ? 'Supabase off'
+            : 'Supabase unreachable',
+      ok: source === 'supabase',
+    },
+  ]
+
+  return (
+    <section className={styles.storageStrip} aria-label="Data storage verification">
+      <span className={styles.storageLead}>Storage &amp; Pipeline</span>
+      <div className={styles.storagePills}>
+        {pills.map(item => (
+          <span key={item.label} className={styles.storagePill} data-ok={item.ok ? 'true' : 'false'}>
+            <span className={styles.storageDot} />
+            <span className={styles.storageName}>{item.label}:</span>
+            <b>{item.value}</b>
+          </span>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// AI Reviews & Analyst Studio
+// ---------------------------------------------------------------------------
+
+const HealthGauge: React.FC<{ score: number; grade: string }> = ({ score, grade }) => {
+  const radius = 36
+  const circumference = 2 * Math.PI * radius
+  const clamped = Math.max(0, Math.min(100, score))
+  const strokeOffset = circumference * (1 - clamped / 100)
+  const color =
+    clamped >= 82
+      ? 'var(--color-success)'
+      : clamped >= 65
+        ? 'var(--color-team-a)'
+        : 'var(--color-warning)'
+
+  return (
+    <div className={styles.healthGauge} aria-label={`Platform health ${clamped} out of 100, grade ${grade}`}>
+      <svg viewBox="0 0 90 90" className={styles.healthSvg}>
+        <circle cx="45" cy="45" r={radius} fill="none" stroke="var(--color-border)" strokeWidth="8" />
+        <circle
+          cx="45"
+          cy="45"
+          r={radius}
+          fill="none"
+          stroke={color}
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={strokeOffset}
+          transform="rotate(-90 45 45)"
+          className={styles.healthArc}
+        />
+        <text x="45" y="43" textAnchor="middle" className={styles.healthScore}>
+          {clamped}
+        </text>
+        <text x="45" y="57" textAnchor="middle" className={styles.healthGrade}>
+          Grade {grade}
+        </text>
+      </svg>
+    </div>
+  )
+}
+
+const AiReviewPanel: React.FC<{
+  bundle?: AiReviewBundle
+  generating: boolean
+  onGenerate: () => void
+  onSelectCategoryFilter?: (category: string) => void
+}> = ({ bundle, generating, onGenerate, onSelectCategoryFilter }) => {
+  const history = bundle?.history ?? []
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  const active: AiReview | undefined = useMemo(() => {
+    if (!history.length) return bundle?.latest
+    if (selectedId) {
+      const match = history.find(item => item.id === selectedId)
+      if (match) return match
+    }
+    return bundle?.latest ?? history[0]
+  }, [bundle, history, selectedId])
+
+  if (!active) {
+    return (
+      <section className={styles.aiCard}>
+        <div className={styles.cardHeadRow}>
+          <div>
+            <span className={styles.aiEyebrow}>AI Analyst &amp; Reviews</span>
+            <h3 className={styles.cardTitle}>Platform Review</h3>
+          </div>
+          <button type="button" className={styles.aiGenBtn} onClick={onGenerate} disabled={generating}>
+            {generating ? 'Analyzing…' : '✨ Generate AI Review'}
+          </button>
+        </div>
+        <p className={styles.empty}>Click Generate AI Review to analyze and store a platform snapshot.</p>
+      </section>
+    )
+  }
+
+  const sentimentTotal =
+    (active.sentiment?.positive ?? 0) +
+    (active.sentiment?.neutral ?? 0) +
+    (active.sentiment?.critical ?? 0)
+
+  return (
+    <section className={styles.aiCard} aria-label="AI Creator Review">
+      <div className={styles.aiTop}>
+        <HealthGauge score={active.health_score} grade={active.grade} />
+
+        <div className={styles.aiMain}>
+          <div className={styles.aiMetaRow}>
+            <span className={styles.aiEyebrow}>
+              {active.engine === 'gemini' ? '✨ Gemini AI Review' : '🧠 Analyst AI Review'}
+            </span>
+            <span className={styles.aiBadge}>
+              {active.window_days}d window{active.mode_filter ? ` · ${active.mode_filter}` : ''}
+            </span>
+            <span className={styles.aiTimestamp}>Stored {formatWhen(active.created_at)}</span>
+          </div>
+          <h3 className={styles.aiHeadline}>{active.headline}</h3>
+          <p className={styles.aiSummary}>{active.summary}</p>
+
+          {sentimentTotal > 0 && (
+            <div className={styles.sentimentWrap}>
+              <div className={styles.sentimentBar} aria-label="Review sentiment split">
+                <span
+                  className={styles.sentimentPos}
+                  style={{ width: `${((active.sentiment.positive ?? 0) / sentimentTotal) * 100}%` }}
+                  title={`Positive (4-5★): ${active.sentiment.positive}`}
+                />
+                <span
+                  className={styles.sentimentNeu}
+                  style={{ width: `${((active.sentiment.neutral ?? 0) / sentimentTotal) * 100}%` }}
+                  title={`Neutral (3★): ${active.sentiment.neutral}`}
+                />
+                <span
+                  className={styles.sentimentNeg}
+                  style={{ width: `${((active.sentiment.critical ?? 0) / sentimentTotal) * 100}%` }}
+                  title={`Critical (1-2★): ${active.sentiment.critical}`}
+                />
+              </div>
+              <div className={styles.sentimentLegend}>
+                <span>Positive <b>{active.sentiment.positive}</b></span>
+                <span>Neutral <b>{active.sentiment.neutral}</b></span>
+                <span>Critical <b>{active.sentiment.critical}</b></span>
+                {active.sentiment.top_themes?.length > 0 && onSelectCategoryFilter && (
+                  <span className={styles.sentimentThemes}>
+                    Themes:{' '}
+                    {active.sentiment.top_themes.map(theme => (
+                      <button
+                        key={theme}
+                        type="button"
+                        className={styles.themeLink}
+                        onClick={() => onSelectCategoryFilter(theme)}
+                      >
+                        {theme}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className={styles.aiActions}>
+          <button
+            type="button"
+            className={styles.aiGenBtn}
+            onClick={() => {
+              setSelectedId(null)
+              onGenerate()
+            }}
+            disabled={generating}
+          >
+            {generating ? 'Analyzing…' : '✨ Generate Fresh Review'}
+          </button>
+          {history.length > 1 && (
+            <label className={styles.aiHistoryPicker}>
+              <span>Stored history ({bundle?.total_stored ?? history.length})</span>
+              <select
+                value={active.id}
+                onChange={e => setSelectedId(e.target.value)}
+                aria-label="Select stored AI review"
+              >
+                {history.map((item, idx) => (
+                  <option key={item.id} value={item.id}>
+                    {idx === 0 ? 'Latest · ' : ''}
+                    {formatWhen(item.created_at)} · {item.grade} ({item.health_score})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      </div>
+
+      <div className={styles.aiHighlightGrid}>
+        {active.highlights.map(item => (
+          <div key={item.id} className={styles.aiHighlight} data-status={item.status}>
+            <div className={styles.aiHighlightTop}>
+              <span className={styles.aiHighlightArea}>{item.area}</span>
+              <span className={styles.aiHighlightMetric}>{item.metric}</span>
+            </div>
+            <strong className={styles.aiHighlightTitle}>{item.title}</strong>
+            <p className={styles.aiHighlightDetail}>{item.detail}</p>
+          </div>
+        ))}
+      </div>
+
+      {active.recommendations.length > 0 && (
+        <div className={styles.aiRecs}>
+          <span className={styles.aiRecHeading}>Actionable Recommendations</span>
+          <div className={styles.aiRecList}>
+            {active.recommendations.map((rec, index) => (
+              <div key={`${rec.title}-${index}`} className={styles.aiRecItem}>
+                <span className={styles.aiPriority} data-priority={rec.priority}>
+                  {rec.priority}
+                </span>
+                <div>
+                  <strong className={styles.aiRecTitle}>{rec.title}</strong>
+                  <p className={styles.aiRecText}>{rec.rationale}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Interactive Charts
+// ---------------------------------------------------------------------------
+
 const TimeChart: React.FC<{
   points: ActivityPoint[]
-  pick: (point: ActivityPoint) => number
   title: string
-  unit: string
-  accent: string
+  defaultMetric?: TrendMetricKey
+  allowMetricSwitch?: boolean
   selectedDate: string | null
   onSelectDate: (date: string) => void
-}> = ({ points, pick, title, unit, accent, selectedDate, onSelectDate }) => {
+}> = ({ points, title, defaultMetric = 'matches', allowMetricSwitch = true, selectedDate, onSelectDate }) => {
   const [hover, setHover] = useState<number | null>(null)
-  const values = points.map(pick)
+  const [metricKey, setMetricKey] = useState<TrendMetricKey>(defaultMetric)
+
+  const activeMetric = TREND_METRICS.find(m => m.key === metricKey) ?? TREND_METRICS[0]
+  const values = points.map(activeMetric.pick)
   const max = Math.max(1, ...values)
   const total = values.reduce((sum, value) => sum + value, 0)
   const trend = movingAverage(values)
@@ -206,17 +531,36 @@ const TimeChart: React.FC<{
     <div className={`${styles.card} ${styles.chart}`}>
       <div className={styles.chartHeader}>
         <div>
-          <h3 className={styles.cardTitle}>{title}</h3>
+          <h3 className={styles.cardTitle}>{allowMetricSwitch ? `${activeMetric.label} per day` : title}</h3>
           <p className={styles.cardSub}>
-            {total.toLocaleString()} {unit} · click a bar to drill through
+            {total.toLocaleString()} {activeMetric.unit} · click a bar to drill through
           </p>
         </div>
         <span className={styles.chartPeak}>peak {max.toLocaleString()}</span>
       </div>
+
+      {allowMetricSwitch && (
+        <div className={styles.metricTabs} role="tablist" aria-label="Chart metric">
+          {TREND_METRICS.map(item => (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={metricKey === item.key}
+              className={styles.metricTab}
+              data-active={metricKey === item.key ? 'true' : undefined}
+              onClick={() => setMetricKey(item.key)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div
         className={styles.chartPlot}
         role="group"
-        aria-label={`${unit} per day`}
+        aria-label={`${activeMetric.unit} per day`}
         onMouseLeave={() => setHover(null)}
       >
         {[0, 1, 2, 3].map(line => (
@@ -236,7 +580,7 @@ const TimeChart: React.FC<{
                 data-selected={isSelected ? 'true' : undefined}
                 data-dimmed={isDimmed ? 'true' : undefined}
                 aria-pressed={isSelected}
-                aria-label={`${formatDay(point.date)}: ${value.toLocaleString()} ${unit}`}
+                aria-label={`${formatDay(point.date)}: ${value.toLocaleString()} ${activeMetric.unit}`}
                 onClick={() => onSelectDate(point.date)}
                 onMouseEnter={() => setHover(index)}
                 onFocus={() => setHover(index)}
@@ -245,14 +589,20 @@ const TimeChart: React.FC<{
                 <span
                   className={styles.bar}
                   data-zero={value === 0 ? 'true' : undefined}
-                  style={value ? { height: `${height}%`, background: accent } : { height: `${height}%` }}
+                  style={
+                    value
+                      ? { height: `${height}%`, background: activeMetric.accent }
+                      : { height: `${height}%` }
+                  }
                 />
                 {hover === index && (
                   <span className={styles.tooltip} role="tooltip">
                     <strong>{formatWeekday(point.date)}</strong>
                     <span>
                       <em>Matches</em>
-                      <b>{point.matches.toLocaleString()}</b>
+                      <b>
+                        {point.matches.toLocaleString()} ({point.solo_matches}S/{point.team_matches}T)
+                      </b>
                     </span>
                     <span>
                       <em>Deliveries</em>
@@ -263,12 +613,16 @@ const TimeChart: React.FC<{
                       <b>{point.runs.toLocaleString()}</b>
                     </span>
                     <span>
+                      <em>Batters</em>
+                      <b>{point.batters.toLocaleString()}</b>
+                    </span>
+                    <span>
                       <em>New players</em>
                       <b>{point.new_players.toLocaleString()}</b>
                     </span>
                     <span>
-                      <em>Batters</em>
-                      <b>{point.batters.toLocaleString()}</b>
+                      <em>Dead balls</em>
+                      <b>{point.dead_balls.toLocaleString()}</b>
                     </span>
                   </span>
                 )}
@@ -286,7 +640,7 @@ const TimeChart: React.FC<{
             <polyline
               points={trendPoints}
               fill="none"
-              stroke={accent}
+              stroke={activeMetric.accent}
               strokeWidth="1.5"
               strokeDasharray="4 3"
               vectorEffect="non-scaling-stroke"
@@ -300,6 +654,71 @@ const TimeChart: React.FC<{
         <span>{points.length ? formatDay(points[points.length - 1].date) : ''}</span>
       </div>
       <p className={styles.chartFoot}>Dashed line · 7-day moving average</p>
+    </div>
+  )
+}
+
+const HourlyBars: React.FC<{ points: HourlyPoint[] }> = ({ points }) => {
+  const [hoverHour, setHoverHour] = useState<number | null>(null)
+  const max = Math.max(1, ...points.map(point => point.deliveries))
+  return (
+    <div className={styles.hourly} role="img" aria-label="Deliveries per hour" onMouseLeave={() => setHoverHour(null)}>
+      {points.map(point => (
+        <div
+          key={point.hour}
+          className={styles.hourSlot}
+          onMouseEnter={() => setHoverHour(point.hour)}
+          title={`${formatHour(point.hour)} — ${point.deliveries} deliveries · ${point.matches} matches`}
+        >
+          <span
+            className={styles.hourBar}
+            data-zero={point.deliveries === 0 ? 'true' : undefined}
+            style={{ height: point.deliveries ? `${Math.max(5, (point.deliveries / max) * 100)}%` : '2%' }}
+          />
+          {hoverHour === point.hour && (
+            <span className={styles.hourTooltip}>
+              <b>{formatHour(point.hour)} UTC</b> · {point.deliveries} balls · {point.matches} matches
+            </span>
+          )}
+        </div>
+      ))}
+      <div className={styles.hourAxis}>
+        <span>00</span>
+        <span>06</span>
+        <span>12</span>
+        <span>18</span>
+        <span>23</span>
+      </div>
+    </div>
+  )
+}
+
+const HourlyActivityCard: React.FC<{ points: HourlyPoint[]; date: string | null }> = ({ points, date }) => {
+  const totalDeliveries = points.reduce((s, p) => s + p.deliveries, 0)
+  const peak = points.reduce((best, p) => (p.deliveries > best.deliveries ? p : best), points[0] ?? { hour: 0, deliveries: 0, matches: 0 })
+
+  return (
+    <div className={`${styles.card} ${styles.chart}`}>
+      <div className={styles.chartHeader}>
+        <div>
+          <h3 className={styles.cardTitle}>24-hour rhythm (UTC)</h3>
+          <p className={styles.cardSub}>
+            {date ? `Hourly activity on ${formatDay(date)}` : 'Delivery & match distribution across hours'}
+          </p>
+        </div>
+        <span className={styles.chartPeak}>
+          {peak && peak.deliveries > 0 ? `peak ${formatHour(peak.hour)}` : `${totalDeliveries} balls`}
+        </span>
+      </div>
+      <HourlyBars points={points} />
+      <div className={styles.visitFoot}>
+        <span>
+          <b>{totalDeliveries.toLocaleString()}</b> committed balls
+        </span>
+        <span>
+          <b>{points.reduce((s, p) => s + p.matches, 0).toLocaleString()}</b> match starts
+        </span>
+      </div>
     </div>
   )
 }
@@ -404,28 +823,76 @@ const ModeDonut: React.FC<{
   )
 }
 
-const DeliveryMix: React.FC<{ mix: Record<string, number> }> = ({ mix }) => {
-  const picks = [1, 2, 3, 4, 5, 6].map(n => ({ label: String(n), count: mix[String(n)] ?? 0 }))
+const DeliveryMix: React.FC<{ mix: Record<string, number>; wicketMix?: Record<string, number> }> = ({
+  mix,
+  wicketMix,
+}) => {
+  const [view, setView] = useState<'scoring' | 'wickets'>('scoring')
+  const picks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({
+    label: String(n),
+    runsCount: mix[String(n)] ?? 0,
+    outCount: wicketMix?.[String(n)] ?? 0,
+  }))
   const outs = mix.out ?? 0
   const dead = mix.dead ?? 0
-  const pickTotal = picks.reduce((sum, pick) => sum + pick.count, 0)
-  const max = Math.max(1, ...picks.map(pick => pick.count))
+  const scoringTotal = picks.reduce((sum, pick) => sum + pick.runsCount, 0)
+  const wicketsTotal = picks.reduce((sum, pick) => sum + pick.outCount, 0)
+  const activeTotal = view === 'scoring' ? scoringTotal : wicketsTotal
+  const max = Math.max(
+    1,
+    ...picks.map(pick => (view === 'scoring' ? pick.runsCount : pick.outCount))
+  )
+  const totalRuns = picks.reduce((sum, pick) => sum + Number(pick.label) * pick.runsCount, 0)
+  const avgPerScoringBall = scoringTotal ? (totalRuns / scoringTotal).toFixed(2) : '—'
 
   return (
     <div className={styles.card}>
-      <h3 className={styles.cardTitle}>Batter picks</h3>
-      <p className={styles.cardSub}>{pickTotal.toLocaleString()} scoring deliveries in range</p>
+      <div className={styles.cardHeadRow}>
+        <div>
+          <h3 className={styles.cardTitle}>1–10 Pick meta</h3>
+          <p className={styles.cardSub}>
+            {view === 'scoring'
+              ? `${scoringTotal.toLocaleString()} scoring deliveries · avg ${avgPerScoringBall} runs/ball`
+              : `${outs.toLocaleString()} wickets by matched pick`}
+          </p>
+        </div>
+        <div className={styles.miniToggle} role="group" aria-label="Pick mix view">
+          <button
+            type="button"
+            data-active={view === 'scoring' ? 'true' : undefined}
+            onClick={() => setView('scoring')}
+          >
+            Runs
+          </button>
+          <button
+            type="button"
+            data-active={view === 'wickets' ? 'true' : undefined}
+            onClick={() => setView('wickets')}
+          >
+            Outs
+          </button>
+        </div>
+      </div>
       <div className={styles.mixRows}>
         {picks.map(pick => {
-          const share = pickTotal ? Math.round((pick.count / pickTotal) * 100) : 0
+          const count = view === 'scoring' ? pick.runsCount : pick.outCount
+          const share = activeTotal ? Math.round((count / activeTotal) * 100) : 0
           return (
-            <div key={pick.label} className={styles.mixRow} title={`${share}% of scoring deliveries`}>
+            <div
+              key={pick.label}
+              className={styles.mixRow}
+              title={`Pick ${pick.label}: ${pick.runsCount} scoring · ${pick.outCount} wickets`}
+            >
               <span className={styles.mixLabel}>{pick.label}</span>
               <div className={styles.mixTrack}>
-                <div className={styles.mixBar} style={{ width: `${(pick.count / max) * 100}%` }} />
+                <div
+                  className={styles.mixBar}
+                  data-tone={view === 'wickets' ? 'danger' : undefined}
+                  style={{ width: `${(count / max) * 100}%` }}
+                />
               </div>
               <span className={styles.mixValue}>
-                {pick.count.toLocaleString()} · {share}%
+                {count.toLocaleString()} · {share}%
               </span>
             </div>
           )
@@ -449,52 +916,84 @@ const Leaderboard: React.FC<{
   batters: CreatorInsights['top_batters']
   bowlers: CreatorInsights['top_bowlers']
 }> = ({ batters, bowlers }) => {
+  const [tab, setTab] = useState<'both' | 'batters' | 'bowlers'>('both')
   const maxRuns = Math.max(1, ...batters.map(batter => batter.runs))
   const maxWickets = Math.max(1, ...bowlers.map(bowler => bowler.wickets))
 
   return (
     <div className={styles.card}>
-      <h3 className={styles.cardTitle}>Standout players</h3>
-      <p className={styles.cardSub}>Most deliveries faced and wickets taken</p>
-      <div className={styles.leaderGrid}>
+      <div className={styles.cardHeadRow}>
         <div>
-          <h4 className={styles.leaderHeading}>🏏 Batters</h4>
-          {batters.length === 0 ? (
-            <p className={styles.empty}>No batting data yet.</p>
-          ) : (
-            batters.map((batter, index) => (
-              <div key={`${batter.name}-${index}`} className={styles.leaderRow}>
-                <span
-                  className={styles.leaderFill}
-                  style={{ width: `${(batter.runs / maxRuns) * 100}%` }}
-                />
-                <span className={styles.leaderRank}>{index + 1}</span>
-                <span className={styles.leaderName}>{batter.name}</span>
-                <span className={styles.leaderMeta}>
-                  {batter.runs} runs · {batter.balls} balls
-                </span>
-              </div>
-            ))
-          )}
+          <h3 className={styles.cardTitle}>Standout players</h3>
+          <p className={styles.cardSub}>Top run-scorers &amp; wicket-takers</p>
         </div>
-        <div>
-          <h4 className={styles.leaderHeading}>🎯 Bowlers</h4>
-          {bowlers.length === 0 ? (
-            <p className={styles.empty}>No wickets yet.</p>
-          ) : (
-            bowlers.map((bowler, index) => (
-              <div key={`${bowler.name}-${index}`} className={styles.leaderRow}>
-                <span
-                  className={styles.leaderFill}
-                  style={{ width: `${(bowler.wickets / maxWickets) * 100}%` }}
-                />
-                <span className={styles.leaderRank}>{index + 1}</span>
-                <span className={styles.leaderName}>{bowler.name}</span>
-                <span className={styles.leaderMeta}>{bowler.wickets} wkts</span>
-              </div>
-            ))
-          )}
+        <div className={styles.miniToggle} role="group" aria-label="Leaderboard view">
+          <button type="button" data-active={tab === 'both' ? 'true' : undefined} onClick={() => setTab('both')}>
+            Both
+          </button>
+          <button type="button" data-active={tab === 'batters' ? 'true' : undefined} onClick={() => setTab('batters')}>
+            Bat
+          </button>
+          <button type="button" data-active={tab === 'bowlers' ? 'true' : undefined} onClick={() => setTab('bowlers')}>
+            Bowl
+          </button>
         </div>
+      </div>
+      <div className={styles.leaderGrid} data-single={tab !== 'both' ? 'true' : undefined}>
+        {tab !== 'bowlers' && (
+          <div>
+            <h4 className={styles.leaderHeading}>🏏 Batters</h4>
+            {batters.length === 0 ? (
+              <p className={styles.empty}>No batting data yet.</p>
+            ) : (
+              batters.map((batter, index) => {
+                const sr = batter.balls ? Math.round((batter.runs / batter.balls) * 100) : 0
+                return (
+                  <div key={`${batter.name}-${index}`} className={styles.leaderRow}>
+                    <span
+                      className={styles.leaderFill}
+                      style={{ width: `${(batter.runs / maxRuns) * 100}%` }}
+                    />
+                    <span className={styles.leaderRank}>{index + 1}</span>
+                    <span className={styles.leaderName}>{batter.name}</span>
+                    <span className={styles.leaderMeta}>
+                      <b>{batter.runs}</b> ({batter.balls}b · SR {sr})
+                    </span>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        )}
+        {tab !== 'batters' && (
+          <div>
+            <h4 className={styles.leaderHeading}>🎯 Bowlers</h4>
+            {bowlers.length === 0 ? (
+              <p className={styles.empty}>No wickets yet.</p>
+            ) : (
+              bowlers.map((bowler, index) => {
+                const balls = bowler.balls ?? 0
+                const econ = balls > 0 && bowler.runs_conceded !== undefined
+                  ? (bowler.runs_conceded / (balls / 6)).toFixed(1)
+                  : null
+                return (
+                  <div key={`${bowler.name}-${index}`} className={styles.leaderRow}>
+                    <span
+                      className={styles.leaderFill}
+                      style={{ width: `${(bowler.wickets / maxWickets) * 100}%` }}
+                    />
+                    <span className={styles.leaderRank}>{index + 1}</span>
+                    <span className={styles.leaderName}>{bowler.name}</span>
+                    <span className={styles.leaderMeta}>
+                      <b>{bowler.wickets} wkts</b>
+                      {econ ? ` · ${econ} ec` : ''}
+                    </span>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -506,10 +1005,10 @@ const Leaderboard: React.FC<{
 
 const sourceNote = (source: AnalyticsSource): string | null => {
   if (source === 'not_configured') {
-    return 'Feedback and visit logs are not configured on this server.'
+    return 'Supabase external log sync is not configured; local durable logs remain active.'
   }
   if (source === 'unavailable') {
-    return 'Feedback and visit logs are temporarily unreachable.'
+    return 'Supabase logs are temporarily unreachable; showing local durable records.'
   }
   return null
 }
@@ -528,6 +1027,7 @@ const Stars: React.FC<{ rating: number | null; size?: 'sm' | 'lg' }> = ({ rating
 }
 
 const VisitTrend: React.FC<{ visits: VisitStats; source: AnalyticsSource }> = ({ visits, source }) => {
+  const [hoverDay, setHoverDay] = useState<string | null>(null)
   const max = Math.max(1, ...visits.activity.map(point => point.visits))
   const note = sourceNote(source)
   const hasActivity = visits.activity.some(point => point.visits > 0)
@@ -549,11 +1049,17 @@ const VisitTrend: React.FC<{ visits: VisitStats; source: AnalyticsSource }> = ({
 
       {hasActivity ? (
         <>
-          <div className={styles.visitPlot} role="img" aria-label="Visits over the last 30 days">
+          <div
+            className={styles.visitPlot}
+            role="img"
+            aria-label="Visits over the last 30 days"
+            onMouseLeave={() => setHoverDay(null)}
+          >
             {visits.activity.map(point => (
               <div
                 key={point.date}
                 className={styles.visitSlot}
+                onMouseEnter={() => setHoverDay(point.date)}
                 title={`${formatWeekday(point.date)} — ${point.visits.toLocaleString()} visits · ${point.visitors.toLocaleString()} unique`}
               >
                 <span
@@ -563,6 +1069,13 @@ const VisitTrend: React.FC<{ visits: VisitStats; source: AnalyticsSource }> = ({
                     height: point.visits ? `${Math.max(4, (point.visits / max) * 100)}%` : '2%',
                   }}
                 />
+                {hoverDay === point.date && (
+                  <span className={styles.visitTooltip}>
+                    <strong>{formatDay(point.date)}</strong>
+                    <span>{point.visits.toLocaleString()} visits</span>
+                    <span>{point.visitors.toLocaleString()} unique</span>
+                  </span>
+                )}
               </div>
             ))}
           </div>
@@ -609,43 +1122,101 @@ const VisitTrend: React.FC<{ visits: VisitStats; source: AnalyticsSource }> = ({
   )
 }
 
-const VisitsHero: React.FC<{ visits: VisitStats }> = ({ visits }) => (
-  <section className={styles.visitsHero} aria-label="Total visits all-time">
-    <div className={styles.visitsHeroMain}>
-      <span className={styles.visitsHeroLabel}>Total visits · all-time</span>
-      <span className={styles.visitsHeroValue}>{visits.total_visits.toLocaleString()}</span>
-      <span className={styles.visitsHeroHint}>
-        {visits.unique_visitors.toLocaleString()} unique visitors ·{' '}
-        {visits.total_events.toLocaleString()} events · {visits.visits_today.toLocaleString()} today
-      </span>
-    </div>
-    <div className={styles.visitsHeroAside}>
-      <Sparkline
-        values={visits.activity.map(point => point.visits)}
-        color="var(--color-team-b)"
-      />
-      <span className={styles.visitsHeroCaption}>{visits.activity.length}-day trend</span>
-    </div>
-  </section>
-)
+const VisitsHero: React.FC<{
+  visits: VisitStats
+  community: CommunityStats
+  lifetime: LifetimeStats
+  feedbackTotal: number
+}> = ({ visits, community, lifetime, feedbackTotal }) => {
+  const funnelSteps = [
+    { label: 'Visits', value: visits.total_visits },
+    { label: 'Unique Visitors', value: visits.unique_visitors },
+    { label: 'Accounts', value: community.accounts },
+    { label: 'Games Started', value: lifetime.games_started },
+    { label: 'Completed', value: lifetime.games_completed },
+    { label: 'Reviews', value: feedbackTotal },
+  ]
+  const funnelMax = Math.max(1, ...funnelSteps.map(s => s.value))
 
-const FeedbackPanel: React.FC<{ feedback: FeedbackSummary; source: AnalyticsSource }> = ({
-  feedback,
-  source,
-}) => {
+  return (
+    <section className={styles.visitsHero} aria-label="Total visits and player funnel">
+      <div className={styles.visitsHeroMain}>
+        <span className={styles.visitsHeroLabel}>Total visits · all-time</span>
+        <span className={styles.visitsHeroValue}>{visits.total_visits.toLocaleString()}</span>
+        <span className={styles.visitsHeroHint}>
+          {visits.unique_visitors.toLocaleString()} unique visitors ·{' '}
+          {visits.total_events.toLocaleString()} events · {visits.visits_today.toLocaleString()} today
+        </span>
+
+        <div className={styles.funnelRow}>
+          {funnelSteps.map(step => (
+            <div key={step.label} className={styles.funnelStep}>
+              <span className={styles.funnelLabel}>{step.label}</span>
+              <span className={styles.funnelVal}>{step.value.toLocaleString()}</span>
+              <div className={styles.funnelBarTrack}>
+                <span
+                  className={styles.funnelBarFill}
+                  style={{ width: `${step.value ? Math.max(8, (step.value / funnelMax) * 100) : 0}%` }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className={styles.visitsHeroAside}>
+        <Sparkline
+          values={visits.activity.map(point => point.visits)}
+          color="var(--color-team-b)"
+        />
+        <span className={styles.visitsHeroCaption}>{visits.activity.length}-day trend</span>
+      </div>
+    </section>
+  )
+}
+
+const FeedbackPanel: React.FC<{
+  feedback: FeedbackSummary
+  source: AnalyticsSource
+  externalCategoryFilter: string | null
+  onClearExternalCategory: () => void
+}> = ({ feedback, source, externalCategoryFilter, onClearExternalCategory }) => {
+  const [ratingFilter, setRatingFilter] = useState<number | null>(null)
+  const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+
+  useEffect(() => {
+    if (externalCategoryFilter) {
+      setCategoryFilter(externalCategoryFilter)
+    }
+  }, [externalCategoryFilter])
+
   const note = sourceNote(source)
   const ratings = feedback.rating_distribution
   const maxRating = Math.max(1, ...Object.values(ratings))
   const average = feedback.average_rating
 
+  const filteredReviews = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return feedback.recent.filter(entry => {
+      if (ratingFilter !== null && entry.rating !== ratingFilter) return false
+      if (categoryFilter && !(entry.categories ?? []).includes(categoryFilter)) return false
+      if (q) {
+        const hay = `${entry.player_name} ${entry.feedback_text} ${entry.room_code ?? ''} ${entry.match_summary ?? ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [feedback.recent, ratingFilter, categoryFilter, query])
+
+  const activeCategory = categoryFilter
+
   return (
     <div className={styles.card}>
       <div className={styles.cardHeadRow}>
         <div>
-          <h3 className={styles.cardTitle}>Player feedback</h3>
+          <h3 className={styles.cardTitle}>Player reviews &amp; feedback</h3>
           <p className={styles.cardSub}>
-            {feedback.total.toLocaleString()} {feedback.total === 1 ? 'report' : 'reports'} from
-            first-time players
+            {feedback.total.toLocaleString()} {feedback.total === 1 ? 'review' : 'reviews'} stored · click a bar or tag to filter
           </p>
         </div>
         <span className={styles.ratingBadge}>
@@ -654,7 +1225,7 @@ const FeedbackPanel: React.FC<{ feedback: FeedbackSummary; source: AnalyticsSour
       </div>
 
       {feedback.total === 0 ? (
-        <p className={styles.empty}>No feedback has been submitted yet.</p>
+        <p className={styles.empty}>No player reviews have been submitted yet.</p>
       ) : (
         <>
           <div className={styles.ratingSummary}>
@@ -672,11 +1243,15 @@ const FeedbackPanel: React.FC<{ feedback: FeedbackSummary; source: AnalyticsSour
             {[5, 4, 3, 2, 1].map(rating => {
               const count = ratings[String(rating)] ?? 0
               const share = feedback.total ? Math.round((count / feedback.total) * 100) : 0
+              const isSelected = ratingFilter === rating
               return (
-                <div
+                <button
                   key={rating}
-                  className={styles.mixRow}
-                  title={`${count} of ${feedback.total} reports gave ${rating} stars`}
+                  type="button"
+                  className={`${styles.mixRow} ${styles.mixRowBtn}`}
+                  data-selected={isSelected ? 'true' : undefined}
+                  onClick={() => setRatingFilter(curr => (curr === rating ? null : rating))}
+                  title={`Filter to ${rating}-star reviews (${count})`}
                 >
                   <span className={styles.mixLabel}>{rating}★</span>
                   <div className={styles.mixTrack}>
@@ -685,35 +1260,94 @@ const FeedbackPanel: React.FC<{ feedback: FeedbackSummary; source: AnalyticsSour
                   <span className={styles.mixValue}>
                     {count.toLocaleString()} · {share}%
                   </span>
-                </div>
+                </button>
               )
             })}
           </div>
 
           {feedback.categories.length > 0 && (
             <div className={styles.tagRow}>
-              {feedback.categories.map(category => (
-                <span key={category.name} className={styles.tag}>
-                  {category.name}
-                  <b>{category.count}</b>
-                </span>
-              ))}
+              {feedback.categories.map(category => {
+                const isSelected = activeCategory === category.name
+                return (
+                  <button
+                    key={category.name}
+                    type="button"
+                    className={styles.tagBtn}
+                    data-active={isSelected ? 'true' : undefined}
+                    onClick={() => {
+                      if (isSelected) {
+                        setCategoryFilter(null)
+                        onClearExternalCategory()
+                      } else {
+                        setCategoryFilter(category.name)
+                      }
+                    }}
+                  >
+                    {category.name}
+                    <b>{category.count}</b>
+                  </button>
+                )
+              })}
             </div>
           )}
 
-          {feedback.recent.length > 0 && (
+          <div className={styles.reviewFilterRow}>
+            <input
+              type="search"
+              className={styles.searchInput}
+              placeholder="Search reviews by player, room, or comment…"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+            />
+            {(ratingFilter !== null || activeCategory || query) && (
+              <button
+                type="button"
+                className={styles.clearSmallBtn}
+                onClick={() => {
+                  setRatingFilter(null)
+                  setCategoryFilter(null)
+                  setQuery('')
+                  onClearExternalCategory()
+                }}
+              >
+                Clear ({filteredReviews.length})
+              </button>
+            )}
+          </div>
+
+          {filteredReviews.length === 0 ? (
+            <p className={styles.empty}>No reviews match the active filter.</p>
+          ) : (
             <div className={styles.feedbackList}>
-              {feedback.recent.map((entry, index) => (
-                <article key={`${entry.player_name}-${index}`} className={styles.feedbackItem}>
+              {filteredReviews.map((entry, index) => (
+                <article key={entry.id ?? `${entry.player_name}-${index}`} className={styles.feedbackItem}>
                   <div className={styles.feedbackHead}>
                     <span className={styles.feedbackName}>{entry.player_name}</span>
-                    <Stars rating={entry.rating} />
+                    <div className={styles.feedbackHeadRight}>
+                      {entry.source && (
+                        <span className={styles.reviewSource} data-source={entry.source}>
+                          {entry.source}
+                        </span>
+                      )}
+                      <Stars rating={entry.rating} />
+                    </div>
                   </div>
                   {entry.feedback_text && (
                     <p className={styles.feedbackText}>{entry.feedback_text}</p>
                   )}
+                  {entry.categories && entry.categories.length > 0 && (
+                    <div className={styles.entryTags}>
+                      {entry.categories.map(cat => (
+                        <span key={cat} className={styles.entryTag}>
+                          {cat}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <div className={styles.feedbackMeta}>
                     {entry.room_code && <span>Room {entry.room_code}</span>}
+                    {entry.match_summary && <span>{entry.match_summary}</span>}
                     {entry.created_at && <span>{formatWhen(entry.created_at)}</span>}
                   </div>
                 </article>
@@ -804,6 +1438,10 @@ const ScoreRecords: React.FC<{ lifetime: LifetimeStats }> = ({ lifetime }) => {
           <b>{lifetime.ties.toLocaleString()}</b> ties
         </span>
         <span>
+          <b>{lifetime.solo_games.toLocaleString()}</b> solo ·{' '}
+          <b>{lifetime.team_games.toLocaleString()}</b> team
+        </span>
+        <span>
           <b>{lifetime.avg_match_minutes !== null ? `${lifetime.avg_match_minutes}m` : '—'}</b>{' '}
           average game
         </span>
@@ -829,10 +1467,11 @@ const CommunityPanel: React.FC<{ community: CommunityStats }> = ({ community }) 
       {[
         { label: 'Accounts', value: community.accounts, hint: 'registered players' },
         { label: 'Online now', value: community.online_accounts, hint: 'active in 15 min' },
-        { label: 'New accounts', value: community.new_accounts_7d, hint: 'last 7 days' },
+        { label: 'New 24h / 7d', value: community.new_accounts_7d, hint: `${community.new_accounts_24h} in last 24h` },
         { label: 'Friendships', value: community.friendships, hint: 'accepted' },
         { label: 'Direct messages', value: community.direct_messages, hint: 'sent all-time' },
         { label: 'Achievements', value: community.achievements, hint: 'earned' },
+        { label: 'Play invites', value: community.play_requests, hint: 'sent all-time' },
       ].map(item => (
         <div key={item.label} className={styles.statTile}>
           <span className={styles.statLabel}>{item.label}</span>
@@ -843,6 +1482,10 @@ const CommunityPanel: React.FC<{ community: CommunityStats }> = ({ community }) 
     </div>
   </div>
 )
+
+// ---------------------------------------------------------------------------
+// Tables (Live, Recent, All-time Archive)
+// ---------------------------------------------------------------------------
 
 const SortHeader: React.FC<{
   label: string
@@ -982,18 +1625,36 @@ const LiveRooms: React.FC<{ rooms: LiveRoom[] }> = ({ rooms }) => {
   )
 }
 
-const RecentMatches: React.FC<{ matches: RecentMatch[]; onOpen: (match: RecentMatch) => void }> = ({
-  matches,
-  onOpen,
-}) => {
+const MatchResultsTable: React.FC<{
+  title: string
+  subtitle: string
+  matches: RecentMatch[]
+  emptyMessage: string
+  searchable?: boolean
+  onOpen: (match: RecentMatch) => void
+}> = ({ title, subtitle, matches, emptyMessage, searchable = false, onOpen }) => {
   const [sort, setSort] = useState<{ key: MatchSortKey; dir: 'asc' | 'desc' }>({
     key: 'created_at',
     dir: 'desc',
   })
+  const [search, setSearch] = useState('')
+  const [modeFilter, setModeFilter] = useState<'ALL' | CreatorMode>('ALL')
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return matches.filter(match => {
+      if (modeFilter !== 'ALL' && match.mode !== modeFilter) return false
+      if (q) {
+        const hay = `${match.join_code} ${match.team_a} ${match.team_b} ${match.result_summary ?? ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [matches, search, modeFilter])
 
   const sorted = useMemo(() => {
     const factor = sort.dir === 'asc' ? 1 : -1
-    return [...matches].sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       switch (sort.key) {
         case 'duration':
           return ((a.duration_minutes ?? -1) - (b.duration_minutes ?? -1)) * factor
@@ -1007,18 +1668,44 @@ const RecentMatches: React.FC<{ matches: RecentMatch[]; onOpen: (match: RecentMa
           return a.created_at.localeCompare(b.created_at) * factor
       }
     })
-  }, [matches, sort])
+  }, [filtered, sort])
 
   return (
     <div className={styles.card}>
       <div className={styles.cardHeadRow}>
         <div>
-          <h3 className={styles.cardTitle}>Recent matches</h3>
-          <p className={styles.cardSub}>Click a row to inspect the fixture</p>
+          <h3 className={styles.cardTitle}>{title}</h3>
+          <p className={styles.cardSub}>{subtitle}</p>
         </div>
+        <span className={styles.chartPeak}>{filtered.length} shown</span>
       </div>
-      {matches.length === 0 ? (
-        <p className={styles.empty}>No matches have been played in this range.</p>
+
+      {searchable && matches.length > 0 && (
+        <div className={styles.tableToolbar}>
+          <input
+            type="search"
+            className={styles.searchInput}
+            placeholder="Filter by team name, room code, or summary…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+          <div className={styles.miniToggle} role="group" aria-label="Filter results by mode">
+            {(['ALL', 'SOLO', 'TEAM'] as const).map(opt => (
+              <button
+                key={opt}
+                type="button"
+                data-active={modeFilter === opt ? 'true' : undefined}
+                onClick={() => setModeFilter(opt)}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {sorted.length === 0 ? (
+        <p className={styles.empty}>{matches.length === 0 ? emptyMessage : 'No matches match your filter.'}</p>
       ) : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
@@ -1051,7 +1738,7 @@ const RecentMatches: React.FC<{ matches: RecentMatch[]; onOpen: (match: RecentMa
                   className={styles.colOptional}
                 />
                 <SortHeader
-                  label="Started"
+                  label="Played"
                   active={sort.key === 'created_at'}
                   direction={sort.dir}
                   onClick={() => setSort(current => nextSort(current, 'created_at'))}
@@ -1073,7 +1760,7 @@ const RecentMatches: React.FC<{ matches: RecentMatch[]; onOpen: (match: RecentMa
                     }
                   }}
                 >
-                  <td className={styles.codeCell}>{match.join_code}</td>
+                  <td className={styles.codeCell}>{match.join_code || '—'}</td>
                   <td>
                     <span className={styles.modeChip} data-mode={match.mode}>
                       {match.mode}
@@ -1115,34 +1802,6 @@ const RecentMatches: React.FC<{ matches: RecentMatch[]; onOpen: (match: RecentMa
 // ---------------------------------------------------------------------------
 // Drill-through drawer
 // ---------------------------------------------------------------------------
-
-const HourlyBars: React.FC<{ points: HourlyPoint[] }> = ({ points }) => {
-  const max = Math.max(1, ...points.map(point => point.deliveries))
-  return (
-    <div className={styles.hourly} role="img" aria-label="Deliveries per hour">
-      {points.map(point => (
-        <div
-          key={point.hour}
-          className={styles.hourSlot}
-          title={`${formatHour(point.hour)} — ${point.deliveries} deliveries · ${point.matches} matches`}
-        >
-          <span
-            className={styles.hourBar}
-            data-zero={point.deliveries === 0 ? 'true' : undefined}
-            style={{ height: point.deliveries ? `${Math.max(5, (point.deliveries / max) * 100)}%` : '2%' }}
-          />
-        </div>
-      ))}
-      <div className={styles.hourAxis}>
-        <span>00</span>
-        <span>06</span>
-        <span>12</span>
-        <span>18</span>
-        <span>23</span>
-      </div>
-    </div>
-  )
-}
 
 const Drilldown: React.FC<{
   drill: Drill
@@ -1326,20 +1985,32 @@ const Drilldown: React.FC<{
                 <span className={styles.drawerStatValue}>{drill.match.mode}</span>
               </div>
               <div className={styles.drawerStat}>
+                <span className={styles.drawerStatLabel}>Overs</span>
+                <span className={styles.drawerStatValue}>
+                  {drill.match.overs ? `${drill.match.overs} ov` : '—'}
+                </span>
+              </div>
+              <div className={styles.drawerStat}>
+                <span className={styles.drawerStatLabel}>Deliveries</span>
+                <span className={styles.drawerStatValue}>
+                  {drill.match.deliveries !== undefined ? drill.match.deliveries.toLocaleString() : '—'}
+                </span>
+              </div>
+              <div className={styles.drawerStat}>
+                <span className={styles.drawerStatLabel}>Dead balls</span>
+                <span className={styles.drawerStatValue}>
+                  {drill.match.dead_balls !== undefined ? drill.match.dead_balls.toLocaleString() : '—'}
+                </span>
+              </div>
+              <div className={styles.drawerStat}>
                 <span className={styles.drawerStatLabel}>Duration</span>
                 <span className={styles.drawerStatValue}>
                   {drill.match.duration_minutes !== null ? `${drill.match.duration_minutes} min` : '—'}
                 </span>
               </div>
               <div className={styles.drawerStat}>
-                <span className={styles.drawerStatLabel}>Started</span>
+                <span className={styles.drawerStatLabel}>Played</span>
                 <span className={styles.drawerStatValue}>{formatWhen(drill.match.created_at)}</span>
-              </div>
-              <div className={styles.drawerStat}>
-                <span className={styles.drawerStatLabel}>State</span>
-                <span className={styles.drawerStatValue}>
-                  {drill.match.completed ? 'Completed' : 'In progress'}
-                </span>
               </div>
             </section>
 
@@ -1367,6 +2038,8 @@ export default function CreatorDashboardPage() {
   const [days, setDays] = useState<number>(7)
   const [mode, setMode] = useState<CreatorMode | null>(null)
   const [date, setDate] = useState<string | null>(null)
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('all')
+  const [externalReviewCategory, setExternalReviewCategory] = useState<string | null>(null)
   const [drill, setDrill] = useState<Drill | null>(null)
   const [data, setData] = useState<CreatorInsights | null>(null)
   const [gate, setGate] = useState<Gate>(() =>
@@ -1376,6 +2049,7 @@ export default function CreatorDashboardPage() {
   const [passwordInput, setPasswordInput] = useState('')
   const [authError, setAuthError] = useState<string | null>(null)
   const [signingIn, setSigningIn] = useState(false)
+  const [generatingReview, setGeneratingReview] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
@@ -1385,61 +2059,61 @@ export default function CreatorDashboardPage() {
   const seq = useRef(0)
   const tokenRef = useRef<string>(sessionStorage.getItem(TOKEN_STORAGE) || '')
 
-  const load = useCallback(async (range: number, filters: CreatorFilters, token: string) => {
-    if (!token) {
-      setGate('needs_login')
-      setLoading(false)
-      return
-    }
-    const requestId = ++seq.current
-    setLoading(true)
-    try {
-      const payload = await fetchCreatorInsights(range, token, filters)
-      if (requestId !== seq.current) return
-      setData(payload)
-      setGate('ok')
-      setError(null)
-      setAuthError(null)
-      setLastUpdated(new Date())
-      // The server may drop filters it considers stale; stay in sync with it.
-      setMode(current => (current === payload.filters.mode ? current : payload.filters.mode))
-      setDate(current => (current === payload.filters.date ? current : payload.filters.date))
-      setDrill(prev =>
-        prev?.kind === 'day' && prev.date !== payload.filters.date ? null : prev
-      )
-    } catch (err) {
-      if (requestId !== seq.current) return
-      if (err instanceof CreatorApiError) {
-        if (err.code === 'dashboard_not_configured') {
-          setGate('not_configured')
-        } else if (err.status === 401) {
-          tokenRef.current = ''
-          sessionStorage.removeItem(TOKEN_STORAGE)
-          setGate('needs_login')
-          setData(null)
-          setDrill(null)
-          if (token) setAuthError('Your session expired. Sign in again.')
-        } else if (err.status === 429) {
-          setError('Too many requests — wait a moment and retry.')
-        } else {
-          setError('The dashboard could not load. Retry in a moment.')
-        }
-      } else {
-        setError('Cannot reach the server. Check the backend and retry.')
+  const load = useCallback(
+    async (range: number, filters: CreatorFilters, token: string, refreshCache = false) => {
+      if (!token) {
+        setGate('needs_login')
+        setLoading(false)
+        return
       }
-    } finally {
-      if (requestId === seq.current) setLoading(false)
-    }
-  }, [])
+      const requestId = ++seq.current
+      setLoading(true)
+      try {
+        const payload = await fetchCreatorInsights(range, token, filters, { refresh: refreshCache })
+        if (requestId !== seq.current) return
+        setData(payload)
+        setGate('ok')
+        setError(null)
+        setAuthError(null)
+        setLastUpdated(new Date())
+        setMode(current => (current === payload.filters.mode ? current : payload.filters.mode))
+        setDate(current => (current === payload.filters.date ? current : payload.filters.date))
+        setDrill(prev =>
+          prev?.kind === 'day' && prev.date !== payload.filters.date ? null : prev
+        )
+      } catch (err) {
+        if (requestId !== seq.current) return
+        if (err instanceof CreatorApiError) {
+          if (err.code === 'dashboard_not_configured') {
+            setGate('not_configured')
+          } else if (err.status === 401) {
+            tokenRef.current = ''
+            sessionStorage.removeItem(TOKEN_STORAGE)
+            setGate('needs_login')
+            setData(null)
+            setDrill(null)
+            if (token) setAuthError('Your session expired. Sign in again.')
+          } else if (err.status === 429) {
+            setError('Too many requests — wait a moment and retry.')
+          } else {
+            setError('The dashboard could not load. Retry in a moment.')
+          }
+        } else {
+          setError('Cannot reach the server. Check the backend and retry.')
+        }
+      } finally {
+        if (requestId === seq.current) setLoading(false)
+      }
+    },
+    []
+  )
 
   const filters = useMemo<CreatorFilters>(() => ({ mode, date }), [mode, date])
 
-  // Initial load and every cross-filter change.
   useEffect(() => {
     load(days, filters, tokenRef.current)
   }, [days, filters, load])
 
-  // Auto-refresh while the tab is visible (toggleable).
   useEffect(() => {
     if (!autoRefresh) return
     const tick = () => {
@@ -1504,6 +2178,24 @@ export default function CreatorDashboardPage() {
       }
     } finally {
       setSigningIn(false)
+    }
+  }
+
+  const handleGenerateAiReview = async () => {
+    if (!tokenRef.current || generatingReview) return
+    setGeneratingReview(true)
+    try {
+      const bundle = await generateCreatorAiReview(days, tokenRef.current, filters)
+      setData(curr => (curr ? { ...curr, ai_reviews: bundle } : curr))
+      setError(null)
+    } catch (err) {
+      if (err instanceof CreatorApiError && err.status === 429) {
+        setError('Rate limited while generating AI review — retry in a moment.')
+      } else {
+        setError('Could not generate a new AI review. Retry in a moment.')
+      }
+    } finally {
+      setGeneratingReview(false)
     }
   }
 
@@ -1654,12 +2346,21 @@ export default function CreatorDashboardPage() {
     if (!data) return []
     const { lifetime, community, feedback, visits } = data
     const highest = lifetime.highest_team_score
+    const allTimeCompletion = lifetime.games_started
+      ? lifetime.games_completed / lifetime.games_started
+      : null
     return [
       {
         label: 'Total games',
         value: lifetime.games_started.toLocaleString(),
         hint: `${lifetime.games_completed} completed · ${lifetime.unfinished} unfinished`,
         accent: 'var(--color-team-a)',
+      },
+      {
+        label: 'All-time finish',
+        value: percent(allTimeCompletion),
+        hint: `${lifetime.in_progress} currently in play`,
+        accent: 'var(--color-success)',
       },
       {
         label: 'Total runs',
@@ -1674,7 +2375,7 @@ export default function CreatorDashboardPage() {
         accent: 'var(--color-info)',
       },
       {
-        label: 'Feedback',
+        label: 'Player reviews',
         value: feedback.total.toLocaleString(),
         hint:
           feedback.average_rating !== null
@@ -1707,7 +2408,14 @@ export default function CreatorDashboardPage() {
     ]
   }, [data])
 
+  const durableCompletedMatches = useMemo(() => {
+    if (!data) return []
+    return data.lifetime.recent_completed.map(completedGameToRecentMatch)
+  }, [data])
+
   const activeFilterCount = (mode ? 1 : 0) + (date ? 1 : 0)
+  const showSection = (section: Exclude<WorkspaceTab, 'all'>) =>
+    workspaceTab === 'all' || workspaceTab === section
 
   return (
     <div className={styles.page}>
@@ -1755,8 +2463,9 @@ export default function CreatorDashboardPage() {
             <button
               type="button"
               className={styles.refreshBtn}
-              onClick={() => load(days, filters, tokenRef.current)}
+              onClick={() => load(days, filters, tokenRef.current, true)}
               disabled={loading}
+              title="Refresh all stats, feedback, and visit logs"
             >
               ↻ Refresh
             </button>
@@ -1820,7 +2529,7 @@ export default function CreatorDashboardPage() {
         {gate === 'ok' && error && (
           <div className={styles.errorBanner} role="alert">
             <span>{error}</span>
-            <button type="button" onClick={() => load(days, filters, tokenRef.current)}>
+            <button type="button" onClick={() => load(days, filters, tokenRef.current, true)}>
               Retry
             </button>
           </div>
@@ -1828,119 +2537,225 @@ export default function CreatorDashboardPage() {
 
         {gate === 'ok' && data && totals && previous && (
           <>
-            <div className={styles.sectionHead}>
-              <div>
-                <span className={styles.sectionEyebrow}>All-time</span>
-                <h2 className={styles.sectionTitle}>Since launch</h2>
-                <p className={styles.sectionSub}>
-                  Durably recorded games, scores, feedback and visitors — unaffected by the date
-                  range below.
-                </p>
-              </div>
-              <span className={styles.sourceBadge} data-source={data.analytics_source}>
-                {data.analytics_source === 'supabase'
-                  ? 'Logs connected'
-                  : data.analytics_source === 'not_configured'
-                    ? 'Logs not configured'
-                    : 'Logs unavailable'}
-              </span>
-            </div>
-
-            <VisitsHero visits={data.visits} />
-
-            <section className={styles.kpiGrid}>
-              {lifetimeKpis.map(kpi => (
-                <KpiCard key={kpi.label} {...kpi} />
-              ))}
-            </section>
-
-            <section className={styles.gridTwo}>
-              <VisitTrend visits={data.visits} source={data.analytics_source} />
-              <FeedbackPanel feedback={data.feedback} source={data.analytics_source} />
-            </section>
-
-            <section className={styles.gridTwo}>
-              <ScoreRecords lifetime={data.lifetime} />
-              <CommunityPanel community={data.community} />
-            </section>
-
-            <div className={styles.sectionHead}>
-              <div>
-                <span className={styles.sectionEyebrow}>Live report</span>
-                <h2 className={styles.sectionTitle}>Last {days} days</h2>
-                <p className={styles.sectionSub}>
-                  Cross-filterable view of the selected range, including live rooms and recent
-                  fixtures.
-                </p>
-              </div>
-            </div>
-
-            {activeFilterCount > 0 && (
-              <div className={styles.filterBar}>
-                <span className={styles.filterLead}>Filters</span>
-                {mode && (
-                  <button type="button" className={styles.filterChip} onClick={() => setMode(null)}>
-                    Mode · {mode}
-                    <span aria-hidden="true">✕</span>
-                  </button>
-                )}
-                {date && (
-                  <button type="button" className={styles.filterChip} onClick={clearDate}>
-                    Day · {formatDay(date)}
-                    <span aria-hidden="true">✕</span>
-                  </button>
-                )}
-                <button type="button" className={styles.filterReset} onClick={resetFilters}>
-                  Reset all
+            <nav className={styles.workspaceNav} aria-label="Dashboard sections">
+              {(
+                [
+                  { id: 'all', label: 'All Panels' },
+                  {
+                    id: 'reviews',
+                    label: 'AI Reviews & Feedback',
+                    count: (data.ai_reviews?.total_stored ?? 0) + data.feedback.total,
+                  },
+                  {
+                    id: 'results',
+                    label: 'Results & Records',
+                    count: data.lifetime.games_completed,
+                  },
+                  {
+                    id: 'gameplay',
+                    label: 'Gameplay Insights',
+                    count: totals.matches,
+                  },
+                  {
+                    id: 'traffic',
+                    label: 'Traffic & Community',
+                    count: data.visits.total_visits,
+                  },
+                ] as { id: WorkspaceTab; label: string; count?: number }[]
+              ).map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={styles.workspaceTab}
+                  data-active={workspaceTab === tab.id ? 'true' : undefined}
+                  onClick={() => setWorkspaceTab(tab.id)}
+                >
+                  <span>{tab.label}</span>
+                  {tab.count !== undefined && (
+                    <span className={styles.workspaceCount}>{tab.count.toLocaleString()}</span>
+                  )}
                 </button>
-              </div>
+              ))}
+            </nav>
+
+            <StorageStrip
+              storage={data.storage}
+              feedbackTotal={data.feedback.total}
+              aiTotal={data.ai_reviews?.total_stored ?? 0}
+              source={data.analytics_source}
+            />
+
+            {showSection('reviews') && (
+              <>
+                <AiReviewPanel
+                  bundle={data.ai_reviews}
+                  generating={generatingReview}
+                  onGenerate={handleGenerateAiReview}
+                  onSelectCategoryFilter={category => {
+                    setExternalReviewCategory(category)
+                  }}
+                />
+              </>
             )}
 
-            <section className={styles.kpiGrid}>
-              {kpis.map(kpi => (
-                <KpiCard key={kpi.label} {...kpi} />
-              ))}
-            </section>
+            {showSection('traffic') && (
+              <>
+                <div className={styles.sectionHead}>
+                  <div>
+                    <span className={styles.sectionEyebrow}>All-time</span>
+                    <h2 className={styles.sectionTitle}>Since launch</h2>
+                    <p className={styles.sectionSub}>
+                      Durably recorded games, scores, feedback and visitors — unaffected by the date
+                      range below.
+                    </p>
+                  </div>
+                  <span className={styles.sourceBadge} data-source={data.analytics_source}>
+                    {data.analytics_source === 'supabase'
+                      ? 'Logs connected'
+                      : data.analytics_source === 'not_configured'
+                        ? 'Local store active'
+                        : 'Local fallback'}
+                  </span>
+                </div>
+
+                <VisitsHero
+                  visits={data.visits}
+                  community={data.community}
+                  lifetime={data.lifetime}
+                  feedbackTotal={data.feedback.total}
+                />
+
+                <section className={styles.kpiGrid}>
+                  {lifetimeKpis.map(kpi => (
+                    <KpiCard key={kpi.label} {...kpi} />
+                  ))}
+                </section>
+              </>
+            )}
 
             <section className={styles.gridTwo}>
-              <TimeChart
-                points={data.activity}
-                pick={point => point.matches}
-                title="Matches per day"
-                unit="matches"
-                accent="var(--color-team-a)"
-                selectedDate={date}
-                onSelectDate={selectDay}
-              />
-              <TimeChart
-                points={data.activity}
-                pick={point => point.deliveries}
-                title="Deliveries per day"
-                unit="deliveries"
-                accent="var(--color-team-b)"
-                selectedDate={date}
-                onSelectDate={selectDay}
-              />
+              {showSection('traffic') && (
+                <VisitTrend visits={data.visits} source={data.analytics_source} />
+              )}
+              {showSection('reviews') && (
+                <FeedbackPanel
+                  feedback={data.feedback}
+                  source={data.analytics_source}
+                  externalCategoryFilter={externalReviewCategory}
+                  onClearExternalCategory={() => setExternalReviewCategory(null)}
+                />
+              )}
             </section>
 
-            <section className={styles.gridThree}>
-              <ModeDonut
-                solo={totals.solo_matches}
-                team={totals.team_matches}
-                mode={mode}
-                onSelectMode={setMode}
-              />
-              <DeliveryMix mix={data.delivery_mix} />
-              <Leaderboard batters={data.top_batters} bowlers={data.top_bowlers} />
-            </section>
+            {showSection('results') && (
+              <>
+                <section className={styles.gridTwo}>
+                  <ScoreRecords lifetime={data.lifetime} />
+                  {showSection('traffic') ? (
+                    <CommunityPanel community={data.community} />
+                  ) : (
+                    <LiveRooms rooms={data.live} />
+                  )}
+                </section>
 
-            <section className={styles.gridOne}>
-              <LiveRooms rooms={data.live} />
-            </section>
+                <section className={styles.gridOne}>
+                  <MatchResultsTable
+                    title="All-time completed match results"
+                    subtitle="Durable match ledger preserved across room purges and deploys · click any row to inspect"
+                    matches={durableCompletedMatches}
+                    emptyMessage="No completed matches with full scorecards have been recorded yet."
+                    searchable
+                    onOpen={match => setDrill({ kind: 'match', match })}
+                  />
+                </section>
+              </>
+            )}
 
-            <section className={styles.gridOne}>
-              <RecentMatches matches={data.recent_matches} onOpen={match => setDrill({ kind: 'match', match })} />
-            </section>
+            {workspaceTab === 'traffic' && (
+              <section className={styles.gridOne}>
+                <CommunityPanel community={data.community} />
+              </section>
+            )}
+
+            {showSection('gameplay') && (
+              <>
+                <div className={styles.sectionHead}>
+                  <div>
+                    <span className={styles.sectionEyebrow}>Live report</span>
+                    <h2 className={styles.sectionTitle}>Last {days} days</h2>
+                    <p className={styles.sectionSub}>
+                      Cross-filterable view of the selected range, including live rooms, 1–10 pick
+                      meta, hourly activity, and recent fixtures.
+                    </p>
+                  </div>
+                </div>
+
+                {activeFilterCount > 0 && (
+                  <div className={styles.filterBar}>
+                    <span className={styles.filterLead}>Filters</span>
+                    {mode && (
+                      <button type="button" className={styles.filterChip} onClick={() => setMode(null)}>
+                        Mode · {mode}
+                        <span aria-hidden="true">✕</span>
+                      </button>
+                    )}
+                    {date && (
+                      <button type="button" className={styles.filterChip} onClick={clearDate}>
+                        Day · {formatDay(date)}
+                        <span aria-hidden="true">✕</span>
+                      </button>
+                    )}
+                    <button type="button" className={styles.filterReset} onClick={resetFilters}>
+                      Reset all
+                    </button>
+                  </div>
+                )}
+
+                <section className={styles.kpiGrid}>
+                  {kpis.map(kpi => (
+                    <KpiCard key={kpi.label} {...kpi} />
+                  ))}
+                </section>
+
+                <section className={styles.gridTwo}>
+                  <TimeChart
+                    points={data.activity}
+                    title="Activity per day"
+                    defaultMetric="matches"
+                    allowMetricSwitch
+                    selectedDate={date}
+                    onSelectDate={selectDay}
+                  />
+                  <HourlyActivityCard points={data.hourly} date={date} />
+                </section>
+
+                <section className={styles.gridThree}>
+                  <ModeDonut
+                    solo={totals.solo_matches}
+                    team={totals.team_matches}
+                    mode={mode}
+                    onSelectMode={setMode}
+                  />
+                  <DeliveryMix mix={data.delivery_mix} wicketMix={data.wicket_mix} />
+                  <Leaderboard batters={data.top_batters} bowlers={data.top_bowlers} />
+                </section>
+
+                <section className={styles.gridOne}>
+                  <LiveRooms rooms={data.live} />
+                </section>
+
+                <section className={styles.gridOne}>
+                  <MatchResultsTable
+                    title="Recent matches (live window)"
+                    subtitle="Matches started inside the selected window · click a row to inspect the fixture"
+                    matches={data.recent_matches}
+                    emptyMessage="No matches have been played in this range."
+                    searchable
+                    onOpen={match => setDrill({ kind: 'match', match })}
+                  />
+                </section>
+              </>
+            )}
 
             <p className={styles.footerNote}>
               {lastUpdated

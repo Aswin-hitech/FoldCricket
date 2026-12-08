@@ -182,6 +182,16 @@ def _score_record(row) -> Optional[dict]:
     return {key: row[key] for key in row.keys()}
 
 
+def _duration_minutes(started_at: Optional[str], ended_at: Optional[str]) -> Optional[float]:
+    if not started_at or not ended_at:
+        return None
+    try:
+        delta = (datetime.fromisoformat(ended_at) - datetime.fromisoformat(started_at)).total_seconds()
+        return round(delta / 60, 1) if delta >= 0 else None
+    except ValueError:
+        return None
+
+
 def _lifetime_stats(conn) -> dict:
     """All-time totals from the non-purging match_history table.
 
@@ -208,16 +218,17 @@ def _lifetime_stats(conn) -> dict:
                 THEN total_runs ELSE 0 END), 0) AS runs,
             COALESCE(SUM(CASE WHEN completed_at IS NOT NULL THEN
                 CASE WHEN EXISTS(SELECT 1 FROM deliveries d
-                                 WHERE d.match_id = match_history.match_id)
+                                 WHERE d.match_id = match_history.match_id AND d.committed = 1)
                     THEN (SELECT COUNT(*) FROM deliveries d
-                          WHERE d.match_id = match_history.match_id)
+                          WHERE d.match_id = match_history.match_id AND d.committed = 1)
                     ELSE deliveries END
                 ELSE 0 END), 0) AS deliveries,
             COALESCE(SUM(CASE WHEN completed_at IS NOT NULL THEN
                 CASE WHEN EXISTS(SELECT 1 FROM deliveries d
-                                 WHERE d.match_id = match_history.match_id)
+                                 WHERE d.match_id = match_history.match_id AND d.committed = 1)
                     THEN (SELECT COUNT(*) FROM deliveries d
                           WHERE d.match_id = match_history.match_id
+                            AND d.committed = 1
                             AND d.result = 'TIMEOUT')
                     ELSE dead_balls END
                 ELSE 0 END), 0) AS dead_balls,
@@ -296,10 +307,12 @@ def _lifetime_stats(conn) -> dict:
         """
         SELECT match_id, join_code, mode, team_a_name, team_b_name,
                team_a_runs, team_a_wickets, team_b_runs, team_b_wickets,
-               winner, result_summary, COALESCE(completed_at, started_at) AS played_at
+               winner, result_summary, overs, deliveries, dead_balls,
+               total_runs, duration_known, started_at,
+               COALESCE(completed_at, started_at) AS played_at
         FROM match_history
         WHERE completed_at IS NOT NULL AND score_known = 1
-        ORDER BY played_at DESC LIMIT 5
+        ORDER BY played_at DESC LIMIT 25
         """
     ).fetchall()
 
@@ -331,8 +344,19 @@ def _lifetime_stats(conn) -> dict:
                 "team_b": row["team_b_name"],
                 "team_a_score": f"{row['team_a_runs']}/{row['team_a_wickets']}",
                 "team_b_score": f"{row['team_b_runs']}/{row['team_b_wickets']}",
+                "team_a_runs": int(row["team_a_runs"] or 0),
+                "team_b_runs": int(row["team_b_runs"] or 0),
                 "winner": row["winner"],
                 "result_summary": row["result_summary"],
+                "overs": int(row["overs"] or 0),
+                "deliveries": int(row["deliveries"] or 0),
+                "dead_balls": int(row["dead_balls"] or 0),
+                "total_runs": int(row["total_runs"] or 0),
+                "duration_minutes": _duration_minutes(
+                    row["started_at"], row["played_at"]
+                )
+                if row["duration_known"]
+                else None,
                 "played_at": row["played_at"],
             }
             for row in recent_rows
@@ -617,6 +641,12 @@ def get_creator_insights(
             f"AND d.batter_pick IS NOT NULL GROUP BY d.batter_pick",
             tuple(delivery_params),
         ).fetchall()
+        wicket_pick_rows = conn.execute(
+            f"SELECT d.batter_pick, COUNT(*) FROM {delivery_from} "
+            f"WHERE {delivery_where} AND d.result = 'OUT' "
+            f"AND d.batter_pick IS NOT NULL GROUP BY d.batter_pick",
+            tuple(delivery_params),
+        ).fetchall()
         outs = _scalar(
             conn,
             f"SELECT COUNT(*) FROM {delivery_from} "
@@ -647,15 +677,17 @@ def get_creator_insights(
         # --- recent matches ---
         recent_rows = conn.execute(
             f"""
-            SELECT m.id, r.join_code, r.mode, r.status,
+            SELECT m.id, r.join_code, r.mode, r.status, m.overs,
                    m.team_a_name, m.team_b_name,
                    m.team_a_runs, m.team_a_wickets, m.team_b_runs, m.team_b_wickets,
                    m.winner, m.result_summary, m.created_at,
-                   (SELECT MAX(d.created_at) FROM deliveries d WHERE d.match_id = m.id) AS last_at
+                   (SELECT COUNT(*) FROM deliveries d WHERE d.match_id = m.id AND d.committed = 1) AS deliveries_count,
+                   (SELECT COUNT(*) FROM deliveries d WHERE d.match_id = m.id AND d.committed = 1 AND d.result = 'TIMEOUT') AS dead_count,
+                   (SELECT MAX(d.created_at) FROM deliveries d WHERE d.match_id = m.id AND d.committed = 1) AS last_at
             FROM matches m JOIN rooms r ON r.id = m.room_id
             WHERE {match_where}
             ORDER BY m.created_at DESC
-            LIMIT 8
+            LIMIT 25
             """,
             tuple(match_params),
         ).fetchall()
@@ -663,29 +695,46 @@ def get_creator_insights(
         # --- standout players ---
         top_batters = conn.execute(
             f"""
-            SELECT p.display_name, COUNT(*) AS balls, COALESCE(SUM(d.runs_scored), 0) AS runs
+            SELECT p.display_name,
+                   COUNT(*) AS balls,
+                   COALESCE(SUM(CASE WHEN d.result = 'RUNS' THEN d.runs_scored ELSE 0 END), 0) AS runs,
+                   COALESCE(SUM(CASE WHEN d.result = 'RUNS' AND d.runs_scored = 4 THEN 1 ELSE 0 END), 0) AS fours,
+                   COALESCE(SUM(CASE WHEN d.result = 'RUNS' AND d.runs_scored = 6 THEN 1 ELSE 0 END), 0) AS sixes,
+                   COALESCE(SUM(CASE WHEN d.result = 'OUT' THEN 1 ELSE 0 END), 0) AS outs
             FROM {delivery_from} JOIN players p ON p.id = d.batter_id
-            WHERE {delivery_where} AND d.result = 'RUNS'
+            WHERE {delivery_where} AND d.result IN ('RUNS', 'OUT')
             GROUP BY d.batter_id
-            ORDER BY balls DESC, runs DESC
-            LIMIT 5
+            ORDER BY runs DESC, balls ASC
+            LIMIT 8
             """,
             tuple(delivery_params),
         ).fetchall()
         top_bowlers = conn.execute(
             f"""
-            SELECT p.display_name, COUNT(*) AS wickets
+            SELECT p.display_name,
+                   COALESCE(SUM(CASE WHEN d.result = 'OUT' THEN 1 ELSE 0 END), 0) AS wickets_taken,
+                   COUNT(*) AS balls_bowled,
+                   COALESCE(SUM(CASE WHEN d.result = 'RUNS' THEN d.runs_scored ELSE 0 END), 0) AS runs_conceded
             FROM {delivery_from} JOIN players p ON p.id = d.bowler_id
-            WHERE {delivery_where} AND d.result = 'OUT'
+            WHERE {delivery_where} AND d.result IN ('RUNS', 'OUT')
             GROUP BY d.bowler_id
-            ORDER BY wickets DESC
-            LIMIT 5
+            HAVING wickets_taken > 0
+            ORDER BY wickets_taken DESC, runs_conceded ASC
+            LIMIT 8
             """,
             tuple(delivery_params),
         ).fetchall()
 
         lifetime = _lifetime_stats(conn)
         community = _community_stats(conn)
+        storage = {
+            "match_history_rows": _scalar(conn, "SELECT COUNT(*) FROM match_history"),
+            "live_match_rows": _scalar(conn, "SELECT COUNT(*) FROM matches"),
+            "delivery_rows": _scalar(conn, "SELECT COUNT(*) FROM deliveries WHERE committed = 1"),
+            "player_stat_rows": _scalar(conn, "SELECT COUNT(*) FROM user_match_stats"),
+            "feedback_rows": _scalar(conn, "SELECT COUNT(*) FROM feedback_reports"),
+            "ai_review_rows": _scalar(conn, "SELECT COUNT(*) FROM creator_ai_reviews"),
+        }
 
     # Zero-fill every day in the window (including today).
     activity = []
@@ -719,12 +768,17 @@ def get_creator_insights(
             }
         )
 
-    delivery_mix = {str(pick): 0 for pick in range(1, 7)}
+    delivery_mix = {str(pick): 0 for pick in range(1, 11)}
     for pick, count in pick_rows:
-        if pick in range(1, 7):
+        if pick in range(1, 11):
             delivery_mix[str(pick)] = int(count)
     delivery_mix["out"] = outs
     delivery_mix["dead"] = dead_balls
+
+    wicket_mix = {str(pick): 0 for pick in range(1, 11)}
+    for pick, count in wicket_pick_rows:
+        if pick in range(1, 11):
+            wicket_mix[str(pick)] = int(count)
 
     live = []
     for row in live_rows:
@@ -775,6 +829,9 @@ def get_creator_insights(
                 "team_b_score": f"{row['team_b_runs']}/{row['team_b_wickets']}",
                 "winner": row["winner"],
                 "result_summary": row["result_summary"],
+                "overs": int(row["overs"] or 0),
+                "deliveries": int(row["deliveries_count"] or 0),
+                "dead_balls": int(row["dead_count"] or 0),
                 "created_at": row["created_at"],
                 "duration_minutes": duration,
             }
@@ -813,15 +870,30 @@ def get_creator_insights(
         "activity": activity,
         "hourly": hourly,
         "delivery_mix": delivery_mix,
+        "wicket_mix": wicket_mix,
         "live": live,
         "recent_matches": recent_matches,
         "top_batters": [
-            {"name": r[0] or "Unknown", "balls": int(r[1]), "runs": int(r[2] or 0)}
+            {
+                "name": r[0] or "Unknown",
+                "balls": int(r[1]),
+                "runs": int(r[2] or 0),
+                "fours": int(r[3] or 0),
+                "sixes": int(r[4] or 0),
+                "outs": int(r[5] or 0),
+            }
             for r in top_batters
         ],
         "top_bowlers": [
-            {"name": r[0] or "Unknown", "wickets": int(r[1])} for r in top_bowlers
+            {
+                "name": r[0] or "Unknown",
+                "wickets": int(r[1]),
+                "balls": int(r[2] or 0),
+                "runs_conceded": int(r[3] or 0),
+            }
+            for r in top_bowlers
         ],
         "lifetime": lifetime,
         "community": community,
+        "storage": storage,
     }

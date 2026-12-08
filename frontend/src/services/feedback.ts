@@ -27,7 +27,11 @@ export async function submitFeedbackReport(report: FeedbackReport): Promise<bool
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(report),
       })
-      if (res.ok) {
+      if (!res.ok) continue
+      const contentType = res.headers.get('content-type') || ''
+      if (!contentType.includes('application/json')) continue
+      const data = await res.json().catch(() => null)
+      if (data && data.success) {
         return true
       }
     } catch {

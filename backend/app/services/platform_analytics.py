@@ -37,7 +37,7 @@ LIST_LIMIT = 100
 LIST_WORKERS = 8
 MAX_FEEDBACK_DOCS = 500
 VISIT_ACTIVITY_DAYS = 30
-RECENT_FEEDBACK = 6
+RECENT_FEEDBACK = 100
 RECENT_ACTIONS = 8
 
 _RECORD_RE = re.compile(
@@ -222,8 +222,12 @@ def _fetch_feedback(base: str, key: str, bucket: str, deadline: float) -> dict:
         categories.update(entry_categories)
 
         if len(recent) < RECENT_FEEDBACK:
+            metadata = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
+            match_summary = metadata.get("match_summary")
             recent.append(
                 {
+                    "id": f"sb:{folder}/{name}",
+                    "player_id": str(payload.get("player_id") or "")[:64] or None,
                     "player_name": str(payload.get("player_name") or "Anonymous")[:48],
                     "rating": rating,
                     "feedback_text": str(payload.get("feedback_text") or "")[:600],
@@ -231,8 +235,10 @@ def _fetch_feedback(base: str, key: str, bucket: str, deadline: float) -> dict:
                     "room_code": (
                         str(payload["room_code"])[:16] if payload.get("room_code") else None
                     ),
+                    "match_summary": str(match_summary)[:240] if match_summary else None,
                     "created_at": payload.get("timestamp_utc")
                     or _iso_from_ms(timestamp),
+                    "source": "supabase",
                 }
             )
 

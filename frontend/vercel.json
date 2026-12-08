@@ -39,6 +39,10 @@
       "destination": "/api/log-ip"
     },
     {
+      "source": "/api/feedback",
+      "destination": "/api/feedback"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

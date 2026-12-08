@@ -468,3 +468,86 @@ def test_api_clamps_the_range(client):
     bad = client.get("/api/creator/insights?days=abc", headers=headers)
     assert bad.status_code == 200
     assert bad.get_json()["days"] == 7
+
+
+def test_delivery_mix_tracks_all_ten_picks_and_wickets():
+    room, match, host, guest = _seed_solo_match()
+    repo.save_delivery(
+        Delivery(
+            match_id=match.id,
+            innings=InningsPhase.FIRST,
+            over_index=0,
+            ball_index=1,
+            batter_pick=10,
+            bowler_pick=3,
+            batter_id=host.id,
+            bowler_id=guest.id,
+            result=DeliveryResult.RUNS,
+            runs_scored=10,
+            committed=True,
+        )
+    )
+    repo.save_delivery(
+        Delivery(
+            match_id=match.id,
+            innings=InningsPhase.FIRST,
+            over_index=0,
+            ball_index=2,
+            batter_pick=8,
+            bowler_pick=8,
+            batter_id=host.id,
+            bowler_id=guest.id,
+            result=DeliveryResult.OUT,
+            runs_scored=0,
+            committed=True,
+        )
+    )
+
+    data = get_creator_insights(7)
+    assert data["delivery_mix"]["6"] == 1
+    assert data["delivery_mix"]["10"] == 1
+    assert data["delivery_mix"]["out"] == 1
+    assert data["wicket_mix"]["8"] == 1
+    assert data["top_bowlers"][0]["name"] == "SoloGuest"
+    assert data["top_bowlers"][0]["wickets"] == 1
+
+
+def test_feedback_and_ai_reviews_are_stored_and_returned_by_creator_api(client):
+    _seed_finished_match()
+
+    fb_res = client.post(
+        "/api/feedback",
+        json={
+            "player_id": "p-1",
+            "player_name": "TestReviewer",
+            "rating": 5,
+            "feedback_text": "Super responsive game!",
+            "categories": ["⚡ Fast Real-time Sync"],
+            "room_code": "ROOM99",
+            "metadata": {"match_summary": "DashHost's Team won by 2 runs"},
+        },
+    )
+    assert fb_res.status_code == 200
+
+    headers = _bearer(client)
+    insights_res = client.get("/api/creator/insights?refresh=1", headers=headers)
+    assert insights_res.status_code == 200
+    body = insights_res.get_json()
+
+    assert body["feedback"]["total"] == 1
+    assert body["feedback"]["average_rating"] == 5.0
+    assert body["feedback"]["recent"][0]["player_name"] == "TestReviewer"
+    assert body["feedback"]["recent"][0]["match_summary"] == "DashHost's Team won by 2 runs"
+    assert body["storage"]["feedback_rows"] == 1
+    assert body["storage"]["match_history_rows"] == 1
+
+    ai_bundle = body["ai_reviews"]
+    assert ai_bundle["total_stored"] >= 1
+    assert ai_bundle["latest"]["health_score"] >= 35
+    assert ai_bundle["latest"]["highlights"]
+
+    gen_res = client.post("/api/creator/ai-review", headers=headers)
+    assert gen_res.status_code == 201
+    gen_body = gen_res.get_json()
+    assert gen_body["total_stored"] >= 2
+    assert len(gen_body["history"]) >= 2

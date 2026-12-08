@@ -14,8 +14,10 @@ from flask import Blueprint, current_app, jsonify, request
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from ..repositories import sqlite as sqlite_repo
 from ..repositories.insights import get_creator_insights
 from ..security.utils import SimpleRateLimiter
+from ..services.creator_ai_review import get_ai_review_bundle, merge_feedback
 from ..services.platform_analytics import get_platform_analytics
 
 bp = Blueprint("creator", __name__)
@@ -126,17 +128,7 @@ def login():
     )
 
 
-@bp.get("/creator/insights")
-def insights():
-    remote = request.remote_addr or "unknown"
-    if not _request_limiter.allow(remote):
-        return jsonify({"error": "rate_limited"}), 429
-
-    if not _authorised():
-        if not _credentials_configured() and not _configured_key():
-            return jsonify({"error": "dashboard_not_configured"}), 401
-        return jsonify({"error": "unauthorized"}), 401
-
+def _build_insights_payload(*, refresh: bool = False, generate_review: bool = False) -> dict:
     try:
         days = int(request.args.get("days", 7))
     except (TypeError, ValueError):
@@ -150,12 +142,44 @@ def insights():
     payload = get_creator_insights(
         days, mode=mode, date=request.args.get("date") or None
     )
-    # Lifetime feedback and visit records live in Supabase Storage; the SQLite
-    # aggregates above cannot see them. This is cached in-process and returns an
-    # empty payload when Supabase is not configured or unreachable.
-    analytics = get_platform_analytics()
-    payload["feedback"] = analytics["feedback"]
+    # Lifetime feedback and visit records live in Supabase Storage and local
+    # SQLite fallback; merge them so player reviews are always complete.
+    analytics = get_platform_analytics(force=refresh)
+    local_feedback = sqlite_repo.list_feedback_reports(limit=100)
+    payload["feedback"] = merge_feedback(analytics["feedback"], local_feedback)
     payload["visits"] = analytics["visits"]
     payload["analytics_source"] = analytics["source"]
     payload["analytics_updated_at"] = analytics["updated_at"]
+    payload["ai_reviews"] = get_ai_review_bundle(payload, force_new=generate_review)
+    return payload
+
+
+@bp.get("/creator/insights")
+def insights():
+    remote = request.remote_addr or "unknown"
+    if not _request_limiter.allow(remote):
+        return jsonify({"error": "rate_limited"}), 429
+
+    if not _authorised():
+        if not _credentials_configured() and not _configured_key():
+            return jsonify({"error": "dashboard_not_configured"}), 401
+        return jsonify({"error": "unauthorized"}), 401
+
+    refresh = (request.args.get("refresh") or "").strip() in ("1", "true", "yes")
+    payload = _build_insights_payload(refresh=refresh, generate_review=False)
     return jsonify(payload)
+
+
+@bp.post("/creator/ai-review")
+def create_ai_review():
+    remote = request.remote_addr or "unknown"
+    if not _request_limiter.allow(remote):
+        return jsonify({"error": "rate_limited"}), 429
+
+    if not _authorised():
+        if not _credentials_configured() and not _configured_key():
+            return jsonify({"error": "dashboard_not_configured"}), 401
+        return jsonify({"error": "unauthorized"}), 401
+
+    payload = _build_insights_payload(refresh=False, generate_review=True)
+    return jsonify(payload["ai_reviews"]), 201

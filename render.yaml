@@ -23,7 +23,7 @@ services:
       - key: SUPABASE_SECRET_KEY
         sync: false
       - key: SUPABASE_BUCKET_NAME
-        value: "ip-logs"
+        value: "iplogs"
       # Account storage: "auto" activates Neon Postgres as soon as DATABASE_URL
       # is set (the account tables are created automatically on first boot)
       # and otherwise falls back to the local SQLite file so sign-in never breaks.

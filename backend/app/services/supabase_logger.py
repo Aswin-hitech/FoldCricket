@@ -12,6 +12,7 @@ import os
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from typing import Any, Dict, Optional
@@ -85,6 +86,20 @@ def get_client_ip(headers: Dict[str, str], remote_addr: Optional[str] = None) ->
     return remote_addr or "unknown"
 
 
+def _supabase_config() -> tuple[str, str, str]:
+    url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    key = (
+        os.getenv("SUPABASE_SECRET_KEY")
+        or os.getenv("SUPABASE_KEY")
+        or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+        or os.getenv("SUPABASE_PUBLISHABLE_KEY")
+        or os.getenv("SUPABASE_ANON_KEY")
+        or ""
+    ).strip()
+    bucket = os.getenv("SUPABASE_BUCKET_NAME", "ip-logs").strip() or "ip-logs"
+    return url, key, bucket
+
+
 def _upload_to_supabase_bucket(
     supabase_url: str,
     supabase_key: str,
@@ -95,7 +110,8 @@ def _upload_to_supabase_bucket(
     """Synchronous upload of a JSON payload to Supabase Storage."""
     try:
         supabase_url = supabase_url.rstrip("/")
-        endpoint = f"{supabase_url}/storage/v1/object/{bucket_name}/{file_path}"
+        encoded = urllib.parse.quote(f"{bucket_name}/{file_path}", safe="/")
+        endpoint = f"{supabase_url}/storage/v1/object/{encoded}"
 
         data_bytes = json.dumps(payload, indent=2).encode("utf-8")
         req = urllib.request.Request(
@@ -294,4 +310,52 @@ def log_feedback_to_supabase_async(
             pass
 
     thread = threading.Thread(target=_worker, daemon=True)
+    thread.start()
+
+
+def _safe_path_segment(value: str, fallback: str = "item") -> str:
+    cleaned = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in str(value or ""))
+    return cleaned or fallback
+
+
+def log_match_to_supabase_async(match_payload: Dict[str, Any]) -> None:
+    """Upload a completed match scorecard, stats, and 1-10 pick telemetry to Supabase Storage."""
+    supabase_url, supabase_key, bucket_name = _supabase_config()
+    if not supabase_url or not supabase_key:
+        return
+
+    match_id = _safe_path_segment(match_payload.get("match_id") or "", "match")
+    started_at = str(match_payload.get("started_at") or "")
+    date_str = started_at[:10] if len(started_at) >= 10 else datetime.utcnow().strftime("%Y-%m-%d")
+    file_path = f"matches/{date_str}/{match_id}.json"
+
+    payload = {
+        **match_payload,
+        "synced_at": datetime.utcnow().isoformat() + "Z",
+    }
+
+    thread = threading.Thread(
+        target=_upload_to_supabase_bucket,
+        args=(supabase_url, supabase_key, bucket_name, file_path, payload),
+        daemon=True,
+    )
+    thread.start()
+
+
+def log_ai_review_to_supabase_async(review: Dict[str, Any]) -> None:
+    """Upload a generated AI Creator Review snapshot to Supabase Storage."""
+    supabase_url, supabase_key, bucket_name = _supabase_config()
+    if not supabase_url or not supabase_key:
+        return
+
+    review_id = _safe_path_segment(review.get("id") or "", "review")
+    created_at = str(review.get("created_at") or "")
+    date_str = created_at[:10] if len(created_at) >= 10 else datetime.utcnow().strftime("%Y-%m-%d")
+    file_path = f"ai_reviews/{date_str}/{review_id}.json"
+
+    thread = threading.Thread(
+        target=_upload_to_supabase_bucket,
+        args=(supabase_url, supabase_key, bucket_name, file_path, review),
+        daemon=True,
+    )
     thread.start()

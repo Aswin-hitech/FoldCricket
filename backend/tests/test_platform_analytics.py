@@ -141,3 +141,41 @@ def test_analytics_without_credentials_is_empty(monkeypatch):
     assert payload["source"] == "not_configured"
     assert payload["feedback"]["total"] == 0
     assert payload["visits"]["total_visits"] == 0
+
+
+def test_match_and_ai_review_fetching_reads_bucket_folders(monkeypatch):
+    today = _day(0)
+    files = {
+        "matches/": [{"name": today}],
+        f"matches/{today}/": [{"name": "m1.json"}],
+        "ai_reviews/": [{"name": today}],
+        f"ai_reviews/{today}/": [{"name": "r1.json"}],
+    }
+    docs = {
+        f"matches/{today}/m1.json": {
+            "match_id": "m1",
+            "mode": "SOLO",
+            "total_runs": 18,
+            "completed_at": f"{today}T12:00:00",
+        },
+        f"ai_reviews/{today}/r1.json": {
+            "id": "r1",
+            "health_score": 88,
+            "grade": "A",
+            "created_at": f"{today}T12:01:00Z",
+        },
+    }
+    monkeypatch.setattr(analytics, "_list_folder", _folder_map(files))
+    monkeypatch.setattr(
+        analytics,
+        "_download_json",
+        lambda base, key, bucket, path: docs[path],
+    )
+
+    matches = analytics._fetch_matches("base", "key", "bucket", 10**9)
+    reviews = analytics._fetch_ai_reviews("base", "key", "bucket", 10**9)
+
+    assert len(matches) == 1
+    assert matches[0]["match_id"] == "m1"
+    assert len(reviews) == 1
+    assert reviews[0]["id"] == "r1"

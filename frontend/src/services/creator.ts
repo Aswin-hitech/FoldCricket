@@ -259,6 +259,9 @@ export interface StorageHealth {
   player_stat_rows: number
   feedback_rows: number
   ai_review_rows: number
+  supabase_bucket?: string
+  supabase_matches?: number
+  supabase_ai_reviews?: number
 }
 
 export interface AiReviewHighlight {

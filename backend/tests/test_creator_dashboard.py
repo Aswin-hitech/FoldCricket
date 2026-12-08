@@ -551,3 +551,100 @@ def test_feedback_and_ai_reviews_are_stored_and_returned_by_creator_api(client):
     gen_body = gen_res.get_json()
     assert gen_body["total_stored"] >= 2
     assert len(gen_body["history"]) >= 2
+
+
+def test_completed_match_syncs_to_supabase_and_fetches_back_after_purge(client, monkeypatch):
+    from app.services import creator_ai_review, platform_analytics, supabase_logger
+
+    room, match, host, guest = _seed_finished_match()
+    uploaded: list[tuple[str, dict]] = []
+
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
+    monkeypatch.setenv("SUPABASE_BUCKET_NAME", "iplogs")
+
+    def fake_upload(base, key, bucket, file_path, payload):
+        assert bucket == "iplogs"
+        uploaded.append((file_path, payload))
+        return True
+
+    monkeypatch.setattr(supabase_logger, "_upload_to_supabase_bucket", fake_upload)
+    # Run async thread targets synchronously in test
+    class _SyncThread:
+        def __init__(self, target, args=(), daemon=True):
+            self._target = target
+            self._args = args
+        def start(self):
+            self._target(*self._args)
+
+    monkeypatch.setattr(supabase_logger.threading, "Thread", _SyncThread)
+
+    creator_ai_review.record_completed_match_analytics(room, match)
+
+    match_uploads = [item for item in uploaded if item[0].startswith("matches/")]
+    review_uploads = [item for item in uploaded if item[0].startswith("ai_reviews/")]
+    assert len(match_uploads) == 1
+    assert len(review_uploads) == 1
+    match_doc = match_uploads[0][1]
+    assert match_doc["match_id"] == match.id
+    assert match_doc["delivery_mix"]["3"] == 1
+    assert match_doc["delivery_mix"]["4"] == 1
+    assert match_doc["delivery_mix"]["dead"] == 1
+    assert match_doc["batters"][0]["name"] == "DashHost"
+
+    # Wipe local SQLite completely to simulate fresh deploy / 1-hour purge
+    repo.clear_all()
+    platform_analytics.reset_cache()
+
+    def fake_get_analytics(force=False):
+        return {
+            "source": "supabase",
+            "updated_at": "2026-12-08T10:00:00Z",
+            "feedback": {
+                "total": 0,
+                "average_rating": None,
+                "rating_distribution": {str(r): 0 for r in range(1, 6)},
+                "categories": [],
+                "recent": [],
+                "last_at": None,
+                "sampled": False,
+            },
+            "visits": {
+                "total_visits": 5,
+                "unique_visitors": 2,
+                "visits_today": 1,
+                "unique_today": 1,
+                "total_events": 5,
+                "actions": [],
+                "activity": [],
+                "first_visit_at": None,
+                "last_visit_at": None,
+                "days_covered": 1,
+                "truncated": False,
+            },
+            "matches": [match_doc],
+            "ai_reviews": [review_uploads[0][1]],
+        }
+
+    monkeypatch.setattr(creator_api, "get_platform_analytics", fake_get_analytics)
+
+    headers = _bearer(client)
+    res = client.get("/api/creator/insights?refresh=1", headers=headers)
+    assert res.status_code == 200
+    body = res.get_json()
+
+    # Reconstructed from Supabase after local SQLite purge!
+    assert body["analytics_source"] == "supabase"
+    assert body["lifetime"]["games_completed"] == 1
+    assert body["lifetime"]["runs"] == 12
+    assert body["totals"]["matches"] == 1
+    assert body["totals"]["deliveries"] == 3
+    assert body["totals"]["dead_balls"] == 1
+    assert body["delivery_mix"]["3"] == 1
+    assert body["delivery_mix"]["4"] == 1
+    assert body["top_batters"][0]["name"] == "DashHost"
+    assert body["recent_matches"][0]["id"] == match.id
+    assert body["ai_reviews"]["total_stored"] >= 1
+    assert body["storage"]["supabase_bucket"] == "iplogs"
+    assert body["storage"]["supabase_matches"] == 1
+    assert body["storage"]["supabase_ai_reviews"] == 1

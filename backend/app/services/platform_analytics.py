@@ -25,7 +25,7 @@ import urllib.request
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
-from typing import Any, Iterator
+from typing import Any, Iterator, Optional
 
 logger = logging.getLogger("platform_analytics")
 
@@ -36,6 +36,8 @@ FETCH_BUDGET_SECONDS = 45
 LIST_LIMIT = 100
 LIST_WORKERS = 8
 MAX_FEEDBACK_DOCS = 500
+MAX_MATCH_DOCS = 500
+MAX_AI_REVIEW_DOCS = 50
 VISIT_ACTIVITY_DAYS = 30
 RECENT_FEEDBACK = 100
 RECENT_ACTIONS = 8
@@ -97,6 +99,8 @@ def empty_payload(source: str = "unavailable") -> dict:
         "updated_at": None,
         "feedback": _empty_feedback(),
         "visits": _empty_visits(),
+        "matches": [],
+        "ai_reviews": [],
     }
 
 
@@ -351,6 +355,78 @@ def _fetch_visits(base: str, key: str, bucket: str, deadline: float) -> dict:
     }
 
 
+def _download_many(
+    base: str, key: str, bucket: str, paths: list[str], deadline: float
+) -> list[dict]:
+    if not paths:
+        return []
+
+    def _one(path: str) -> Optional[dict]:
+        if time.monotonic() >= deadline:
+            return None
+        try:
+            return _download_json(base, key, bucket, path)
+        except Exception as exc:
+            logger.debug("Document %s unreadable: %s", path, exc)
+            return None
+
+    workers = min(LIST_WORKERS, len(paths))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(pool.map(_one, paths))
+    return [item for item in results if isinstance(item, dict) and item]
+
+
+def _fetch_matches(base: str, key: str, bucket: str, deadline: float) -> list[dict]:
+    folders = sorted(
+        (item["name"] for item in _list_folder(base, key, bucket, "matches/", deadline)),
+        reverse=True,
+    )
+    paths: list[str] = []
+    for folder in folders:
+        try:
+            for item in _list_folder(base, key, bucket, f"matches/{folder}/", deadline):
+                name = item.get("name") or ""
+                if name.endswith(".json"):
+                    paths.append(f"matches/{folder}/{name}")
+                    if len(paths) >= MAX_MATCH_DOCS:
+                        break
+        except _DeadlineExceeded:
+            break
+        if len(paths) >= MAX_MATCH_DOCS:
+            break
+
+    docs = _download_many(base, key, bucket, paths, deadline)
+    docs.sort(
+        key=lambda d: str(d.get("completed_at") or d.get("started_at") or ""),
+        reverse=True,
+    )
+    return docs
+
+
+def _fetch_ai_reviews(base: str, key: str, bucket: str, deadline: float) -> list[dict]:
+    folders = sorted(
+        (item["name"] for item in _list_folder(base, key, bucket, "ai_reviews/", deadline)),
+        reverse=True,
+    )
+    paths: list[str] = []
+    for folder in folders:
+        try:
+            for item in _list_folder(base, key, bucket, f"ai_reviews/{folder}/", deadline):
+                name = item.get("name") or ""
+                if name.endswith(".json"):
+                    paths.append(f"ai_reviews/{folder}/{name}")
+                    if len(paths) >= MAX_AI_REVIEW_DOCS:
+                        break
+        except _DeadlineExceeded:
+            break
+        if len(paths) >= MAX_AI_REVIEW_DOCS:
+            break
+
+    docs = _download_many(base, key, bucket, paths, deadline)
+    docs.sort(key=lambda d: str(d.get("created_at") or ""), reverse=True)
+    return docs
+
+
 def _collect(base: str, key: str, bucket: str) -> tuple[dict, bool]:
     deadline = time.monotonic() + FETCH_BUDGET_SECONDS
     ok = False
@@ -369,7 +445,26 @@ def _collect(base: str, key: str, bucket: str) -> tuple[dict, bool]:
         logger.warning("Visit analytics unavailable: %s", exc)
         visits = _empty_visits()
 
-    return {"feedback": feedback, "visits": visits}, ok
+    try:
+        matches = _fetch_matches(base, key, bucket, deadline)
+        ok = True
+    except Exception as exc:
+        logger.warning("Match analytics unavailable: %s", exc)
+        matches = []
+
+    try:
+        ai_reviews = _fetch_ai_reviews(base, key, bucket, deadline)
+        ok = True
+    except Exception as exc:
+        logger.warning("AI review analytics unavailable: %s", exc)
+        ai_reviews = []
+
+    return {
+        "feedback": feedback,
+        "visits": visits,
+        "matches": matches,
+        "ai_reviews": ai_reviews,
+    }, ok
 
 
 def get_platform_analytics(force: bool = False) -> dict:
@@ -395,7 +490,10 @@ def get_platform_analytics(force: bool = False) -> dict:
 
 
 def reset_cache() -> None:
-    """Test hook: forget the cached Supabase aggregate."""
+    """Forget the cached Supabase aggregate (also used by tests)."""
     with _lock:
         _cache["payload"] = None
         _cache["expires_at"] = 0.0
+
+
+invalidate_cache = reset_cache

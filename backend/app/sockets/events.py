@@ -35,8 +35,7 @@ from ..security.utils import (
     voice_request_rate_limiter,
     voice_signal_rate_limiter,
 )
-from ..services import room_service
-from ..services import accounts_service
+from ..services import accounts_service, creator_ai_review, room_service
 from ..services.supabase_logger import get_client_ip, log_ip_event_async, log_feedback_to_supabase_async
 
 # ---------------------------------------------------------------------------
@@ -574,6 +573,7 @@ def _start_grace_timer(player_id: str, room_id: str) -> None:
                         room.status = RoomStatus.MATCH_COMPLETE
                         repo.save_room(room)
                         accounts_service.record_match_stats(room, match)
+                        creator_ai_review.record_completed_match_analytics(room, match)
                         socketio.emit(
                             "match:finished",
                             {"winner": winning_team, "reason": "forfeit", "result_summary": match.result_summary},

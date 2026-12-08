@@ -17,10 +17,13 @@ import os
 import urllib.request
 import uuid
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Optional
 
+from ..domain.models import DeliveryResult
+from ..repositories import memory as repo
 from ..repositories import sqlite as sqlite_repo
+from . import platform_analytics, supabase_logger
 
 logger = logging.getLogger("creator_ai_review")
 
@@ -496,16 +499,465 @@ def generate_ai_review(payload: dict, *, persist: bool = True) -> dict:
     return review
 
 
-def get_ai_review_bundle(payload: dict, *, force_new: bool = False) -> dict:
-    """Return stored AI reviews, generating one automatically if none exist or forced."""
-    history = sqlite_repo.list_creator_ai_reviews(limit=12)
-    if force_new or not history:
+def get_ai_review_bundle(
+    payload: dict,
+    *,
+    force_new: bool = False,
+    remote_reviews: Optional[list[dict]] = None,
+) -> dict:
+    """Return stored AI reviews (SQLite + Supabase), generating one if empty or forced."""
+    local_history = sqlite_repo.list_creator_ai_reviews(limit=12)
+    merged = _merge_ai_review_lists(local_history, remote_reviews or [])
+
+    if force_new or not merged:
         latest = generate_ai_review(payload, persist=True)
-        history = sqlite_repo.list_creator_ai_reviews(limit=12)
+        supabase_logger.log_ai_review_to_supabase_async(latest)
+        merged = _merge_ai_review_lists(
+            sqlite_repo.list_creator_ai_reviews(limit=12), remote_reviews or []
+        )
     else:
-        latest = history[0]
+        latest = merged[0]
+        # Import any Supabase-only AI reviews into local SQLite so local cache stays warm
+        local_ids = {item.get("id") for item in local_history}
+        for item in merged:
+            if item.get("id") and item["id"] not in local_ids:
+                try:
+                    sqlite_repo.save_creator_ai_review(item)
+                except Exception:
+                    pass
+
     return {
         "latest": latest,
-        "history": history,
-        "total_stored": len(history),
+        "history": merged[:12],
+        "total_stored": len(merged),
     }
+
+
+def _merge_ai_review_lists(local_reviews: list[dict], remote_reviews: list[dict]) -> list[dict]:
+    by_id: dict[str, dict] = {}
+    for item in remote_reviews:
+        if isinstance(item, dict) and item.get("id"):
+            by_id[item["id"]] = item
+    for item in local_reviews:
+        if isinstance(item, dict) and item.get("id"):
+            by_id[item["id"]] = item
+    merged = list(by_id.values())
+    merged.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
+    return merged
+
+
+def _naive_iso(value: Any) -> str:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    raw = str(value or "").strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1]
+    return raw
+
+
+def _parse_iso(value: Any) -> Optional[datetime]:
+    raw = _naive_iso(value)
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def build_match_supabase_payload(
+    room, match, members: list, deliveries: list, players_by_id: dict
+) -> dict:
+    """Build a complete, self-contained match analytics snapshot for Supabase Storage."""
+    committed = [d for d in deliveries if getattr(d, "committed", False)]
+    started_at = _naive_iso(getattr(match, "created_at", None)) or datetime.utcnow().isoformat()
+    last_delivery_dt = max(
+        (d.created_at for d in committed if getattr(d, "created_at", None)),
+        default=None,
+    )
+    completed_at = _naive_iso(last_delivery_dt) if last_delivery_dt else datetime.utcnow().isoformat()
+
+    started_dt = _parse_iso(started_at)
+    completed_dt = _parse_iso(completed_at)
+    duration_minutes = (
+        round((completed_dt - started_dt).total_seconds() / 60, 1)
+        if started_dt and completed_dt and completed_dt >= started_dt
+        else None
+    )
+
+    delivery_mix = {str(p): 0 for p in range(1, 11)}
+    wicket_mix = {str(p): 0 for p in range(1, 11)}
+    hourly_deliveries: dict[str, int] = {}
+    batters_map: dict[str, dict] = {}
+    bowlers_map: dict[str, dict] = {}
+    participant_names: set[str] = set()
+
+    for m in members:
+        p = players_by_id.get(m.player_id)
+        if p and getattr(p, "display_name", None) and not getattr(m, "is_spectator", False):
+            participant_names.add(p.display_name)
+
+    dead_balls = 0
+    outs = 0
+    for d in committed:
+        if getattr(d, "created_at", None):
+            hour_key = f"{d.created_at.hour:02d}"
+            hourly_deliveries[hour_key] = hourly_deliveries.get(hour_key, 0) + 1
+
+        if d.result == DeliveryResult.TIMEOUT:
+            dead_balls += 1
+            continue
+
+        batter = players_by_id.get(d.batter_id)
+        bowler = players_by_id.get(d.bowler_id)
+        batter_name = batter.display_name if batter else "Unknown"
+        bowler_name = bowler.display_name if bowler else "Unknown"
+
+        if d.batter_id:
+            participant_names.add(batter_name)
+            b_stat = batters_map.setdefault(
+                d.batter_id,
+                {"name": batter_name, "balls": 0, "runs": 0, "fours": 0, "sixes": 0, "outs": 0},
+            )
+            b_stat["balls"] += 1
+            if d.result == DeliveryResult.RUNS:
+                b_stat["runs"] += int(d.runs_scored or 0)
+                if d.runs_scored == 4:
+                    b_stat["fours"] += 1
+                elif d.runs_scored == 6:
+                    b_stat["sixes"] += 1
+            elif d.result == DeliveryResult.OUT:
+                b_stat["outs"] += 1
+
+        if d.bowler_id:
+            participant_names.add(bowler_name)
+            bw_stat = bowlers_map.setdefault(
+                d.bowler_id,
+                {"name": bowler_name, "wickets": 0, "balls": 0, "runs_conceded": 0},
+            )
+            bw_stat["balls"] += 1
+            if d.result == DeliveryResult.RUNS:
+                bw_stat["runs_conceded"] += int(d.runs_scored or 0)
+            elif d.result == DeliveryResult.OUT:
+                bw_stat["wickets"] += 1
+
+        if d.result == DeliveryResult.RUNS and d.batter_pick in range(1, 11):
+            delivery_mix[str(d.batter_pick)] += 1
+        elif d.result == DeliveryResult.OUT:
+            outs += 1
+            if d.batter_pick in range(1, 11):
+                wicket_mix[str(d.batter_pick)] += 1
+
+    delivery_mix["out"] = outs
+    delivery_mix["dead"] = dead_balls
+
+    mode_val = room.mode.value if hasattr(room.mode, "value") else str(room.mode)
+    return {
+        "match_id": match.id,
+        "room_id": room.id,
+        "join_code": room.join_code,
+        "mode": mode_val,
+        "overs": int(match.overs or room.overs or 0),
+        "wickets": int(getattr(match, "wickets", None) or room.wickets or 0),
+        "target": match.target,
+        "is_super_over": bool(getattr(match, "is_super_over", False)),
+        "team_a_name": match.team_a_name,
+        "team_b_name": match.team_b_name,
+        "team_a_runs": int(match.team_a_runs or 0),
+        "team_a_wickets": int(match.team_a_wickets or 0),
+        "team_b_runs": int(match.team_b_runs or 0),
+        "team_b_wickets": int(match.team_b_wickets or 0),
+        "winner": match.winner,
+        "result_summary": match.result_summary,
+        "deliveries": len(committed),
+        "dead_balls": dead_balls,
+        "outs": outs,
+        "total_runs": int(match.team_a_runs or 0) + int(match.team_b_runs or 0),
+        "duration_minutes": duration_minutes,
+        "started_at": started_at,
+        "completed_at": completed_at,
+        "delivery_mix": delivery_mix,
+        "wicket_mix": wicket_mix,
+        "hourly_deliveries": hourly_deliveries,
+        "batters": sorted(batters_map.values(), key=lambda x: (-x["runs"], x["balls"])),
+        "bowlers": sorted(
+            [b for b in bowlers_map.values() if b["wickets"] > 0],
+            key=lambda x: (-x["wickets"], x["runs_conceded"]),
+        ),
+        "player_names": sorted(participant_names),
+    }
+
+
+def record_completed_match_analytics(room, match) -> None:
+    """Sync completed match telemetry & an updated AI review to Supabase Storage."""
+    if not match or not match.winner:
+        return
+    try:
+        members = repo.get_room_members(room.id)
+        deliveries = repo.get_deliveries(match.id)
+        player_ids = {m.player_id for m in members}
+        for d in deliveries:
+            if d.batter_id:
+                player_ids.add(d.batter_id)
+            if d.bowler_id:
+                player_ids.add(d.bowler_id)
+        players_by_id = {pid: repo.get_player(pid) for pid in player_ids if pid}
+
+        match_payload = build_match_supabase_payload(
+            room, match, members, deliveries, players_by_id
+        )
+        supabase_logger.log_match_to_supabase_async(match_payload)
+        platform_analytics.invalidate_cache()
+
+        # Refresh and persist an AI review snapshot after match completion
+        from ..repositories.insights import get_creator_insights
+
+        insights_payload = get_creator_insights(7)
+        insights_payload.pop("_live_match_ids", None)
+        local_fb = sqlite_repo.list_feedback_reports(limit=100)
+        insights_payload["feedback"] = merge_feedback(
+            {"total": 0, "average_rating": None, "rating_distribution": {}, "categories": [], "recent": []},
+            local_fb,
+        )
+        review = generate_ai_review(insights_payload, persist=True)
+        supabase_logger.log_ai_review_to_supabase_async(review)
+    except Exception as exc:
+        logger.warning("Post-match analytics sync failed: %s", exc)
+
+
+def supabase_matches_to_history_rows(supabase_matches: list[dict]) -> list[dict]:
+    """Convert Supabase Storage match documents to ``match_history`` rows."""
+    rows: list[dict] = []
+    for item in supabase_matches:
+        match_id = item.get("match_id")
+        started_at = _naive_iso(item.get("started_at"))
+        if not match_id or not started_at:
+            continue
+        rows.append(
+            {
+                "match_id": str(match_id),
+                "room_id": str(item.get("room_id") or ""),
+                "join_code": str(item.get("join_code") or ""),
+                "mode": str(item.get("mode") or ""),
+                "team_a_name": str(item.get("team_a_name") or "Team A"),
+                "team_b_name": str(item.get("team_b_name") or "Team B"),
+                "team_a_runs": int(item.get("team_a_runs") or 0),
+                "team_a_wickets": int(item.get("team_a_wickets") or 0),
+                "team_b_runs": int(item.get("team_b_runs") or 0),
+                "team_b_wickets": int(item.get("team_b_wickets") or 0),
+                "winner": item.get("winner"),
+                "result_summary": item.get("result_summary"),
+                "overs": int(item.get("overs") or 0),
+                "target": item.get("target"),
+                "deliveries": int(item.get("deliveries") or 0),
+                "dead_balls": int(item.get("dead_balls") or 0),
+                "total_runs": int(item.get("total_runs") or 0),
+                "score_known": 1,
+                "duration_known": 1 if item.get("completed_at") else 0,
+                "started_at": started_at,
+                "completed_at": _naive_iso(item.get("completed_at")) or None,
+            }
+        )
+    return rows
+
+
+def merge_supabase_matches_into_insights(
+    payload: dict, supabase_matches: list[dict]
+) -> None:
+    """Fold Supabase-stored matches into windowed panels when purged from local SQLite."""
+    live_ids = set(payload.pop("_live_match_ids", []) or [])
+    if not supabase_matches:
+        return
+
+    days = int(payload.get("days") or 7)
+    filters = payload.get("filters") or {}
+    mode_filter = filters.get("mode")
+    date_filter = filters.get("date")
+
+    now = datetime.utcnow()
+    window_start = (now - timedelta(days=days - 1)).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    if date_filter:
+        selected_day = datetime.strptime(date_filter, "%Y-%m-%d")
+        start_dt = selected_day
+        end_dt = selected_day + timedelta(days=1)
+        prev_start_dt = selected_day - timedelta(days=1)
+        prev_end_dt = selected_day
+    else:
+        start_dt = now - timedelta(days=days)
+        end_dt = None
+        prev_start_dt = now - timedelta(days=days * 2)
+        prev_end_dt = start_dt
+
+    activity_by_date = {pt["date"]: pt for pt in (payload.get("activity") or [])}
+    hourly_by_hour = {int(pt["hour"]): pt for pt in (payload.get("hourly") or [])}
+    totals = payload["totals"]
+    previous = payload["previous"]
+    delivery_mix = payload["delivery_mix"]
+    wicket_mix = payload.setdefault("wicket_mix", {str(p): 0 for p in range(1, 11)})
+
+    batters_agg: dict[str, dict] = {
+        b["name"]: dict(b) for b in (payload.get("top_batters") or []) if b.get("name")
+    }
+    bowlers_agg: dict[str, dict] = {
+        b["name"]: dict(b) for b in (payload.get("top_bowlers") or []) if b.get("name")
+    }
+    recent_matches = list(payload.get("recent_matches") or [])
+    recent_ids = {m.get("id") for m in recent_matches}
+
+    extra_active_names: set[str] = set()
+    added_recent = False
+
+    for item in supabase_matches:
+        mid = item.get("match_id")
+        if not mid or mid in live_ids:
+            continue
+        item_mode = str(item.get("mode") or "").upper()
+        if mode_filter and item_mode != mode_filter:
+            continue
+
+        started_dt = _parse_iso(item.get("started_at"))
+        if not started_dt:
+            continue
+        day_key = started_dt.date().isoformat()
+        deliveries_n = int(item.get("deliveries") or 0)
+        dead_n = int(item.get("dead_balls") or 0)
+        runs_n = int(item.get("total_runs") or 0)
+        completed_flag = item.get("winner") is not None
+
+        # Always add to window activity bars if within [window_start, now]
+        if started_dt >= window_start and day_key in activity_by_date:
+            pt = activity_by_date[day_key]
+            pt["matches"] += 1
+            if item_mode == "SOLO":
+                pt["solo_matches"] += 1
+            elif item_mode == "TEAM":
+                pt["team_matches"] += 1
+            pt["deliveries"] += deliveries_n
+            pt["runs"] += runs_n
+            pt["dead_balls"] += dead_n
+            pt["batters"] += len(item.get("batters") or [])
+
+        # Previous comparison window
+        if prev_start_dt <= started_dt < prev_end_dt:
+            previous["matches"] += 1
+            if completed_flag:
+                previous["completed_matches"] += 1
+            previous["deliveries"] += deliveries_n
+            previous["runs"] += runs_n
+            previous["dead_balls"] += dead_n
+            previous["active_players"] += len(item.get("batters") or [])
+            continue
+
+        # Active window / date slice
+        in_slice = started_dt >= start_dt and (end_dt is None or started_dt < end_dt)
+        if not in_slice:
+            continue
+
+        totals["matches"] += 1
+        if completed_flag:
+            totals["completed_matches"] += 1
+        if item_mode == "SOLO":
+            totals["solo_matches"] += 1
+        elif item_mode == "TEAM":
+            totals["team_matches"] += 1
+        totals["deliveries"] += deliveries_n
+        totals["runs"] += runs_n
+        totals["dead_balls"] += dead_n
+
+        for name in item.get("player_names") or []:
+            if name:
+                extra_active_names.add(str(name))
+
+        # Hourly breakdown
+        match_hour = started_dt.hour
+        if match_hour in hourly_by_hour:
+            hourly_by_hour[match_hour]["matches"] += 1
+        for hour_str, cnt in (item.get("hourly_deliveries") or {}).items():
+            try:
+                hr = int(hour_str)
+            except (TypeError, ValueError):
+                continue
+            if hr in hourly_by_hour:
+                hourly_by_hour[hr]["deliveries"] += int(cnt or 0)
+
+        # 1-10 pick mix & wicket mix
+        item_mix = item.get("delivery_mix") or {}
+        for p in range(1, 11):
+            key = str(p)
+            delivery_mix[key] = int(delivery_mix.get(key, 0)) + int(item_mix.get(key, 0))
+        delivery_mix["out"] = int(delivery_mix.get("out", 0)) + int(item_mix.get("out", item.get("outs", 0)))
+        delivery_mix["dead"] = int(delivery_mix.get("dead", 0)) + int(item_mix.get("dead", dead_n))
+
+        item_wmix = item.get("wicket_mix") or {}
+        for p in range(1, 11):
+            key = str(p)
+            wicket_mix[key] = int(wicket_mix.get(key, 0)) + int(item_wmix.get(key, 0))
+
+        # Batters & bowlers
+        for b in item.get("batters") or []:
+            name = b.get("name") or "Unknown"
+            agg = batters_agg.setdefault(
+                name, {"name": name, "balls": 0, "runs": 0, "fours": 0, "sixes": 0, "outs": 0}
+            )
+            agg["balls"] += int(b.get("balls") or 0)
+            agg["runs"] += int(b.get("runs") or 0)
+            agg["fours"] = int(agg.get("fours") or 0) + int(b.get("fours") or 0)
+            agg["sixes"] = int(agg.get("sixes") or 0) + int(b.get("sixes") or 0)
+            agg["outs"] = int(agg.get("outs") or 0) + int(b.get("outs") or 0)
+
+        for bw in item.get("bowlers") or []:
+            name = bw.get("name") or "Unknown"
+            agg = bowlers_agg.setdefault(
+                name, {"name": name, "wickets": 0, "balls": 0, "runs_conceded": 0}
+            )
+            agg["wickets"] += int(bw.get("wickets") or 0)
+            agg["balls"] = int(agg.get("balls") or 0) + int(bw.get("balls") or 0)
+            agg["runs_conceded"] = int(agg.get("runs_conceded") or 0) + int(bw.get("runs_conceded") or 0)
+
+        if mid not in recent_ids:
+            recent_ids.add(mid)
+            recent_matches.append(
+                {
+                    "id": mid,
+                    "join_code": item.get("join_code") or "—",
+                    "mode": item_mode or "SOLO",
+                    "completed": completed_flag,
+                    "team_a": item.get("team_a_name") or "Team A",
+                    "team_b": item.get("team_b_name") or "Team B",
+                    "team_a_score": f"{int(item.get('team_a_runs') or 0)}/{int(item.get('team_a_wickets') or 0)}",
+                    "team_b_score": f"{int(item.get('team_b_runs') or 0)}/{int(item.get('team_b_wickets') or 0)}",
+                    "winner": item.get("winner"),
+                    "result_summary": item.get("result_summary"),
+                    "overs": int(item.get("overs") or 0),
+                    "deliveries": deliveries_n,
+                    "dead_balls": dead_n,
+                    "created_at": _naive_iso(item.get("started_at")),
+                    "duration_minutes": item.get("duration_minutes"),
+                }
+            )
+            added_recent = True
+
+    if extra_active_names:
+        totals["active_players"] += len(extra_active_names)
+    totals["completion_rate"] = (
+        round(totals["completed_matches"] / totals["matches"], 3)
+        if totals["matches"]
+        else None
+    )
+    totals["dead_ball_rate"] = (
+        round(totals["dead_balls"] / totals["deliveries"], 3)
+        if totals["deliveries"]
+        else None
+    )
+
+    payload["top_batters"] = sorted(
+        batters_agg.values(), key=lambda x: (-x["runs"], x["balls"])
+    )[:8]
+    payload["top_bowlers"] = sorted(
+        bowlers_agg.values(), key=lambda x: (-x["wickets"], x.get("runs_conceded", 0))
+    )[:8]
+    if added_recent:
+        recent_matches.sort(key=lambda m: str(m.get("created_at") or ""), reverse=True)
+        payload["recent_matches"] = recent_matches[:25]

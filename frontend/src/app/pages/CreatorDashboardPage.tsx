@@ -256,14 +256,14 @@ const StorageStrip: React.FC<{
     },
     {
       label: 'AI Reviews',
-      value: `${aiTotal.toLocaleString()} stored`,
+      value: `${aiTotal.toLocaleString()} stored (${storage?.supabase_ai_reviews ?? 0} Supabase)`,
       ok: aiTotal > 0,
     },
     {
-      label: 'Visit Logs',
+      label: 'Supabase Sync',
       value:
         source === 'supabase'
-          ? 'Supabase synced'
+          ? `${storage?.supabase_bucket || 'bucket'} · ${storage?.supabase_matches ?? 0} matches`
           : source === 'not_configured'
             ? 'Supabase off'
             : 'Supabase unreachable',

@@ -727,6 +727,9 @@ def get_creator_insights(
 
         lifetime = _lifetime_stats(conn)
         community = _community_stats(conn)
+        live_match_ids = [
+            row[0] for row in conn.execute("SELECT id FROM matches").fetchall()
+        ]
         storage = {
             "match_history_rows": _scalar(conn, "SELECT COUNT(*) FROM match_history"),
             "live_match_rows": _scalar(conn, "SELECT COUNT(*) FROM matches"),
@@ -896,4 +899,5 @@ def get_creator_insights(
         "lifetime": lifetime,
         "community": community,
         "storage": storage,
+        "_live_match_ids": live_match_ids,
     }

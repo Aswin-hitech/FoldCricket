@@ -34,7 +34,7 @@ from ..security.utils import (
     generate_session_token,
     validate_display_name,
 )
-from . import accounts_service
+from . import accounts_service, creator_ai_review
 
 DELIVERY_TIMEOUT_SECONDS = Config.DELIVERY_TIMEOUT_SECONDS
 FIRST_BALL_TIMEOUT_SECONDS = 30
@@ -821,6 +821,7 @@ def _advance_gameplay_state(room: Room, match: Match, outcome) -> tuple[Match, D
         repo.save_room(room)
         repo.save_match(match)
         accounts_service.record_match_stats(room, match)
+        creator_ai_review.record_completed_match_analytics(room, match)
         return match, outcome.delivery
 
     members = repo.get_room_members(room.id)
@@ -887,6 +888,7 @@ def _advance_gameplay_state(room: Room, match: Match, outcome) -> tuple[Match, D
                     repo.save_room(room)
                     repo.save_match(match)
                     accounts_service.record_match_stats(room, match)
+                    creator_ai_review.record_completed_match_analytics(room, match)
                     return match, outcome.delivery
                 else:
                     # First innings completed via all out -> enter INNINGS_BREAK

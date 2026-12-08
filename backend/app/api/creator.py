@@ -17,8 +17,13 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from ..repositories import sqlite as sqlite_repo
 from ..repositories.insights import get_creator_insights
 from ..security.utils import SimpleRateLimiter
-from ..services.creator_ai_review import get_ai_review_bundle, merge_feedback
-from ..services.platform_analytics import get_platform_analytics
+from ..services.creator_ai_review import (
+    get_ai_review_bundle,
+    merge_feedback,
+    merge_supabase_matches_into_insights,
+    supabase_matches_to_history_rows,
+)
+from ..services.platform_analytics import _supabase_config, get_platform_analytics
 
 bp = Blueprint("creator", __name__)
 
@@ -139,18 +144,36 @@ def _build_insights_payload(*, refresh: bool = False, generate_review: bool = Fa
     if mode not in ("SOLO", "TEAM"):
         mode = None
 
+    # Fetch Supabase Storage analytics (visits, feedback, matches, AI reviews)
+    # first so any completed matches stored in Supabase are imported into
+    # lifetime match_history before computing lifetime & windowed aggregates.
+    analytics = get_platform_analytics(force=refresh)
+    supabase_matches = analytics.get("matches") or []
+    if supabase_matches:
+        history_rows = supabase_matches_to_history_rows(supabase_matches)
+        if history_rows:
+            sqlite_repo.import_match_history(history_rows)
+
     payload = get_creator_insights(
         days, mode=mode, date=request.args.get("date") or None
     )
-    # Lifetime feedback and visit records live in Supabase Storage and local
-    # SQLite fallback; merge them so player reviews are always complete.
-    analytics = get_platform_analytics(force=refresh)
+    merge_supabase_matches_into_insights(payload, supabase_matches)
+
     local_feedback = sqlite_repo.list_feedback_reports(limit=100)
     payload["feedback"] = merge_feedback(analytics["feedback"], local_feedback)
     payload["visits"] = analytics["visits"]
     payload["analytics_source"] = analytics["source"]
     payload["analytics_updated_at"] = analytics["updated_at"]
-    payload["ai_reviews"] = get_ai_review_bundle(payload, force_new=generate_review)
+    payload["ai_reviews"] = get_ai_review_bundle(
+        payload,
+        force_new=generate_review,
+        remote_reviews=analytics.get("ai_reviews") or [],
+    )
+    _, _, bucket_name = _supabase_config()
+    if "storage" in payload:
+        payload["storage"]["supabase_bucket"] = bucket_name
+        payload["storage"]["supabase_matches"] = len(supabase_matches)
+        payload["storage"]["supabase_ai_reviews"] = len(analytics.get("ai_reviews") or [])
     return payload
 
 

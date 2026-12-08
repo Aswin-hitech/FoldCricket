@@ -323,3 +323,18 @@ export const SparklesIcon: React.FC<IconProps> = ({ size = 15, className, stroke
     <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
   </svg>
 )
+
+export const SmartphoneIcon: React.FC<IconProps> = ({ size = 16, className, strokeWidth }) => (
+  <svg {...base(size, strokeWidth, className)}>
+    <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+    <line x1="12" y1="18" x2="12.01" y2="18" />
+  </svg>
+)
+
+export const DownloadIcon: React.FC<IconProps> = ({ size = 15, className, strokeWidth }) => (
+  <svg {...base(size, strokeWidth, className)}>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+)

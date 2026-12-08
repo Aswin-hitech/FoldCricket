@@ -43,7 +43,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 20px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 20px 8px;
   background: var(--color-header-bg);
   border-bottom: 1px solid var(--color-border);
   backdrop-filter: blur(14px);
@@ -1094,14 +1094,16 @@
   bottom: 0;
   left: 0;
   right: 0;
-  height: 60px;
-  background: var(--color-surface);
+  height: calc(60px + env(safe-area-inset-bottom, 0px));
+  background: var(--color-header-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--color-border);
   z-index: 90;
   align-items: center;
   justify-content: space-around;
-  padding: 0 8px;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.1);
+  padding: 0 8px env(safe-area-inset-bottom, 0px);
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.14);
 }
 
 .mobileTabBtn {
@@ -1667,7 +1669,7 @@
   }
 
   .dashboardContainer {
-    padding: 10px 10px 75px;
+    padding: 10px 10px calc(76px + env(safe-area-inset-bottom, 0px));
     gap: 12px;
     display: flex;
     flex-direction: column;
@@ -1716,7 +1718,8 @@
   }
 
   .deliveryCardBtn {
-    padding: 8px 2px 6px;
+    padding: 9px 2px 7px;
+    min-height: 76px;
   }
 
   .mobileBottomNav {

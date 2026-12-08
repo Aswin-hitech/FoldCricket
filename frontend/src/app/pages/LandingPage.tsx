@@ -14,6 +14,7 @@ import { getAccountToken } from '../../services/accounts'
 import { Footer } from '../components/Footer'
 import { NetworkIndicator } from '../components/NetworkIndicator'
 import { AccountMenu } from '../components/AccountMenu'
+import { InstallAppBanner } from '../components/InstallAppBanner'
 import {
   CoinIcon,
   CricketBatIcon,
@@ -517,6 +518,7 @@ export default function LandingPage() {
                 </button>
               </form>
             </div>
+            <InstallAppBanner />
           </section>
         </div>
       </main>

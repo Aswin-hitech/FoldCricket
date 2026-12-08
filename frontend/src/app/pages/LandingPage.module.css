@@ -1,6 +1,5 @@
 /* ============================================================
-   FoldCricket Landing Page – Create & Join Room
-   Theme Support: Light Mode & Dark Mode using project variables
+   FoldCricket Landing Page – Broadcast Studio Showcase
    ============================================================ */
 
 .page {
@@ -10,117 +9,253 @@
   background: var(--bg-gradient-page);
   position: relative;
   color: var(--color-text);
+  animation: pageSlideFadeIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Sticky Top Navigation */
 .topBar {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 24px 0;
-  max-width: 1200px;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--color-header-bg);
+  border-bottom: 1px solid var(--color-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.topBarInner {
+  max-width: 1180px;
   width: 100%;
   margin: 0 auto;
-  z-index: 20;
-}
-
-.hero {
-  position: relative;
-  text-align: center;
-  padding: 36px 20px 32px;
-  overflow: hidden;
-}
-
-.heroGlow {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 50% 0%, rgba(37, 99, 235, 0.12) 0%, transparent 70%);
-  pointer-events: none;
-}
-
-.heroContent {
-  position: relative;
-  z-index: 1;
-  max-width: 600px;
-  margin: 0 auto;
-}
-
-.logo {
+  padding: 10px 20px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  margin-bottom: 12px;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brandLockup {
+  display: flex;
+  align-items: center;
+  gap: 11px;
 }
 
 .logoImg {
-  width: 54px;
-  height: 54px;
-  border-radius: 12px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
   object-fit: cover;
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.25);
-  border: 2px solid var(--color-border);
-  animation: floatGently 4s ease-in-out infinite;
-  transition: transform 0.3s ease;
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.16);
 }
 
-.logoImg:hover {
-  transform: scale(1.06);
+.brandText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
 }
 
 .logoText {
   font-family: var(--font-display);
-  font-size: 2.6rem;
+  font-size: 1.38rem;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   color: var(--color-text);
+}
+
+.logoSub {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-team-a);
+}
+
+.topActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Main Split Grid */
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 36px 20px 56px;
+  display: flex;
+  align-items: center;
+}
+
+.shell {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 44px;
+  align-items: center;
+}
+
+/* Left Showcase Column */
+.showcase {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.eyebrowPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-dim);
+}
+
+.liveDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 22%, transparent);
+}
+
+.heroTitle {
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 4.6vw, 3.5rem);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+
+.heroAccent {
+  background: linear-gradient(135deg, var(--color-team-a) 0%, var(--color-team-b) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .tagline {
   color: var(--color-text-dim);
-  font-size: 1.05rem;
-  margin-bottom: 20px;
-  line-height: 1.5;
-  font-weight: 500;
+  font-size: 1rem;
+  line-height: 1.65;
+  max-width: 52ch;
 }
 
-.features {
+.featureGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  width: 100%;
+}
+
+.featureItem {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-}
-
-.featurePill {
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  color: var(--color-team-a);
-  padding: 4px 12px;
-  border-radius: 999px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03), var(--surface-highlight);
+  transition: border-color var(--transition), transform var(--transition);
 }
 
-.main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+.featureItem:hover {
+  border-color: color-mix(in srgb, var(--color-team-a) 32%, var(--color-border));
+  transform: translateY(-1px);
+}
+
+.featureIcon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
-  padding: 0 16px 40px;
-  gap: 20px;
+  justify-content: center;
+  background: color-mix(in srgb, var(--color-team-a) 10%, var(--color-surface-2));
+  border: 1px solid color-mix(in srgb, var(--color-team-a) 22%, transparent);
+  color: var(--color-team-a);
+}
+
+.featureItem strong {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-text);
+  margin-bottom: 2px;
+}
+
+.featureItem p {
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+.rulesCard {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-team-a);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+}
+
+.rulesHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+.rulesBadge {
+  font-family: var(--font-display);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-team-a);
+}
+
+.rulesNums {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.rulesText {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--color-text-dim);
+}
+
+/* Right Studio Card */
+.studioCol {
+  display: flex;
+  justify-content: center;
 }
 
 .card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: 0;
+  border-radius: var(--radius-xl);
   width: 100%;
   max-width: 460px;
   overflow: hidden;
-  box-shadow: var(--card-shadow);
-  transition: border-color var(--transition);
+  box-shadow: var(--shadow-xl), var(--surface-highlight);
 }
 
 .instant {
@@ -128,11 +263,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 14px 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(37, 99, 235, 0.28);
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.1), rgba(234, 88, 12, 0.07));
+  margin: 16px 16px 0;
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--color-team-a) 28%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--color-team-a) 10%, transparent), color-mix(in srgb, var(--color-team-b) 7%, transparent));
 }
 
 .instantText {
@@ -140,28 +275,27 @@
 }
 
 .instantTag {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 0.64rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-team-a);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .instantText strong {
   display: block;
   font-family: var(--font-display);
-  font-size: 1rem;
+  font-size: 1.15rem;
   font-weight: 800;
   letter-spacing: 0.02em;
+  margin-top: 1px;
 }
 
 .instantText p {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   color: var(--color-text-muted);
 }
 
@@ -174,35 +308,48 @@
 
 .invitedBanner {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
-  background: rgba(37, 99, 235, 0.12);
-  border: 1px solid rgba(37, 99, 235, 0.35);
-  padding: 10px 16px;
+  background: color-mix(in srgb, var(--color-team-a) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-team-a) 28%, transparent);
+  padding: 11px 14px;
   border-radius: var(--radius-md);
   color: var(--color-team-a);
-  font-size: 0.88rem;
-  margin: 14px 16px 0;
-  animation: fadeIn 2s ease;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  margin: 16px 16px 0;
 }
+
+.invitedIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.tabsWrap {
+  padding: 16px 18px 0;
+}
+
 .tabs {
-  display: flex;
-  border-bottom: 1px solid var(--color-border);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-md);
   background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
 }
 
 .tab {
-  flex: 1;
-  padding: 14px;
-  background: none;
+  padding: 10px 12px;
+  background: transparent;
   border: none;
+  border-radius: 9px;
   color: var(--color-text-muted);
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
   transition: all var(--transition);
-  font-family: var(--font-display);
-  letter-spacing: 0.04em;
+  font-family: var(--font-body);
 }
 
 .tab:hover {
@@ -210,16 +357,16 @@
 }
 
 .tabActive {
-  color: var(--color-team-a);
+  color: var(--color-text);
   background: var(--color-surface);
-  border-bottom: 3px solid var(--color-team-a);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
 }
 
 .form {
-  padding: 22px;
+  padding: 18px 20px 22px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 17px;
 }
 
 .field {
@@ -229,27 +376,35 @@
 }
 
 .label {
-  font-size: 0.82rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  color: var(--color-text-dim);
+  color: var(--color-text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
+}
+
+.labelHint {
+  text-transform: none;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .modeRow {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 10px;
 }
 
 .modeBtn {
-  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
   background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   color: var(--color-text-dim);
-  font-size: 0.88rem;
-  font-weight: 700;
+  text-align: left;
   cursor: pointer;
   transition: all var(--transition);
 }
@@ -260,9 +415,59 @@
 }
 
 .modeBtnActive {
-  background: rgba(37, 99, 235, 0.12);
+  background: color-mix(in srgb, var(--color-team-a) 10%, var(--color-surface));
   border-color: var(--color-team-a);
+  color: var(--color-text);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-team-a) 14%, transparent);
+}
+
+.modeIcon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.modeBtnActive .modeIcon {
+  background: var(--color-team-a);
+  border-color: var(--color-team-a);
+  color: #ffffff;
+}
+
+.modeCopy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.modeCopy strong {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.modeCopy small {
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+}
+
+.sliderHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.sliderValue {
+  font-family: var(--font-display);
+  font-weight: 700;
   color: var(--color-team-a);
+  font-size: 1.08rem;
 }
 
 .rangeSlider {
@@ -279,21 +484,22 @@
 .quickChips {
   display: flex;
   gap: 4px;
-  margin-top: 4px;
+  margin-top: 2px;
   flex-wrap: wrap;
 }
 
 .chipBtn {
   flex: 1 1 calc(10% - 4px);
   min-width: 26px;
-  padding: 5px 2px;
+  padding: 6px 2px;
   text-align: center;
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   color: var(--color-text-dim);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition: all var(--transition);
 }
@@ -304,17 +510,19 @@
 }
 
 .chipBtnActive {
-  background: rgba(37, 99, 235, 0.15);
+  background: var(--color-team-a);
   border-color: var(--color-team-a);
-  color: var(--color-team-a);
+  color: #ffffff;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-team-a) 35%, transparent);
 }
 
 .codeInput {
   text-transform: uppercase;
-  letter-spacing: 0.15em;
-  font-size: 1.4rem;
+  letter-spacing: 0.22em;
+  font-size: 1.45rem;
+  font-weight: 700;
   text-align: center;
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
 }
 
 .spectatorToggle {
@@ -326,6 +534,11 @@
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
   cursor: pointer;
+  transition: border-color var(--transition);
+}
+
+.spectatorToggle:hover {
+  border-color: var(--color-team-a);
 }
 
 .spectatorToggle input {
@@ -337,26 +550,39 @@
   flex-shrink: 0;
 }
 
-.spectatorToggle span {
+.spectatorIcon {
+  color: var(--color-team-a);
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.spectatorText {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
 }
 
-.spectatorToggle small {
+.spectatorText small {
   color: var(--color-text-muted);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   line-height: 1.35;
 }
 
 .error {
   color: var(--color-danger);
-  font-size: 0.88rem;
-  padding: 8px 12px;
-  background: rgba(239, 68, 68, 0.1);
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 9px 12px;
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
   border-radius: var(--radius-sm);
-  border-left: 3px solid var(--color-danger);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 28%, transparent);
+}
+
+.submitBtn {
+  width: 100%;
+  padding: 13px 18px;
+  font-size: 0.96rem;
 }
 
 .spinner {
@@ -369,64 +595,50 @@
   animation: spin 0.7s linear infinite;
 }
 
-.rules {
-  max-width: 460px;
-  text-align: center;
-  font-size: 0.82rem;
-  color: var(--color-text-muted);
-  line-height: 1.5;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 12px 16px;
-}
-
-/* Animations */
-@keyframes floatGently {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
 /* Responsive */
-@media (max-width: 480px) {
-  .hero {
-    padding: 24px 14px 20px;
+@media (max-width: 960px) {
+  .main {
+    padding: 24px 16px 40px;
   }
 
-  .logoText {
-    font-size: 2.1rem;
+  .shell {
+    grid-template-columns: 1fr;
+    gap: 28px;
   }
 
-  .logoImg {
-    width: 44px;
-    height: 44px;
+  .studioCol {
+    order: -1;
+  }
+
+  .showcase {
+    align-items: center;
+    text-align: center;
+  }
+
+  .featureItem {
+    text-align: left;
+  }
+}
+
+@media (max-width: 560px) {
+  .topBarInner {
+    padding: 10px 14px;
+  }
+
+  .logoSub {
+    display: none;
+  }
+
+  .featureGrid {
+    grid-template-columns: 1fr;
   }
 
   .form {
-    padding: 16px 14px;
-    gap: 16px;
+    padding: 16px 14px 18px;
+    gap: 15px;
   }
 
   .chipBtn {
     flex: 1 1 calc(20% - 4px);
-    font-size: 0.8rem;
-  }
-
-  .featurePill {
-    font-size: 0.72rem;
-    padding: 3px 9px;
-  }
-
-  .tagline {
-    font-size: 0.98rem;
   }
 }

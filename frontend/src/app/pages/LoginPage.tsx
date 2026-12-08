@@ -7,16 +7,17 @@ import {
 } from '../../services/accounts'
 import { AvatarPicker } from '../components/AvatarPicker'
 import { AccountHeader } from '../components/AccountHeader'
+import { AwardIcon, TrophyIcon, UsersIcon, ZapIcon } from '../components/Icons'
 import { sound } from '../../services/sound'
 import styles from './LoginPage.module.css'
 
 type Tab = 'login' | 'register'
 
 const BENEFITS = [
-  { icon: '⚡', title: 'One-tap matches', text: 'Your saved overs and wickets are ready the moment you sign in.' },
-  { icon: '🫂', title: 'Friends circle', text: 'Share your player ID, send requests and build your regulars.' },
-  { icon: '🏆', title: 'Badges & levels', text: 'Every run, wicket and win moves your level forward.' },
-  { icon: '📊', title: 'Career stats', text: 'Wins, losses, streaks and super overs — kept match after match.' },
+  { icon: ZapIcon, title: 'One-tap matches', text: 'Your saved overs and wickets are ready the moment you sign in.' },
+  { icon: UsersIcon, title: 'Friends circle', text: 'Share your player ID, send requests and build your regulars.' },
+  { icon: TrophyIcon, title: 'Badges & levels', text: 'Every run, wicket and win moves your level forward.' },
+  { icon: AwardIcon, title: 'Career stats', text: 'Wins, losses, streaks and super overs — kept match after match.' },
 ]
 
 export default function LoginPage() {
@@ -97,15 +98,18 @@ export default function LoginPage() {
               Keep the same hand-cricket you know — just with a career that carries across every match.
             </p>
             <ul className={styles.benefits}>
-              {BENEFITS.map((benefit) => (
-                <li key={benefit.title} className={styles.benefit}>
-                  <span className={styles.benefitIcon}>{benefit.icon}</span>
-                  <div>
-                    <strong>{benefit.title}</strong>
-                    <p>{benefit.text}</p>
-                  </div>
-                </li>
-              ))}
+              {BENEFITS.map((benefit) => {
+                const Icon = benefit.icon
+                return (
+                  <li key={benefit.title} className={styles.benefit}>
+                    <span className={styles.benefitIcon}><Icon size={17} /></span>
+                    <div>
+                      <strong>{benefit.title}</strong>
+                      <p>{benefit.text}</p>
+                    </div>
+                  </li>
+                )
+              })}
             </ul>
             <p className={styles.guestNote}>
               Just want to play? You can still create or join a room without an account.

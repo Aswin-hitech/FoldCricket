@@ -25,6 +25,30 @@ import { PitchAnimation } from '../components/PitchAnimation'
 import { CelebrationEffects } from '../components/CelebrationEffects'
 import { DancingDolls } from '../components/DancingDolls'
 import { ScorecardModal } from '../components/ScorecardModal'
+import {
+  AlertIcon,
+  ChatIcon,
+  CheckIcon,
+  ClipboardIcon,
+  CopyIcon,
+  CricketBallIcon,
+  CricketBatIcon,
+  EyeIcon,
+  LogOutIcon,
+  MenuIcon,
+  MicIcon,
+  PauseIcon,
+  PlayIcon,
+  RefreshIcon,
+  TargetIcon,
+  TrophyIcon,
+  UserIcon,
+  UsersIcon,
+  VolumeOffIcon,
+  VolumeOnIcon,
+  XIcon,
+  ZapIcon,
+} from '../components/Icons'
 import { buildMatchScorecard } from '../../utils/scorecard'
 import { formatPlayerWithTeam, getTeamRoleLabel } from '../../utils/teamLabels'
 import type { DeliveryReveal, MatchInfo, MemberInfo, ResolvedDelivery } from '../../services/types'
@@ -835,7 +859,8 @@ export default function ArenaPage() {
           className="btn btn-secondary"
           onClick={() => roomId && syncRoom(roomId)}
         >
-          🔄 Refresh Connection
+          <RefreshIcon size={15} />
+          <span>Refresh Connection</span>
         </button>
       </div>
     )
@@ -914,15 +939,17 @@ export default function ArenaPage() {
             <span className={styles.liveBadge}>LIVE</span>
           </div>
           <span className={styles.matchSubtitle}>
-            {isSpectator
-              ? `👀 Spectating${spectatorCount > 1 ? ` · ${spectatorCount} watching` : ''}`
-              : isActiveBatter
-              ? '🏏 You are Batting'
-              : isActiveBowler
-              ? '🎯 You are Bowling'
-              : myMembership?.team === match.batting_team
-              ? `🏏 Your Team is Batting (${match.batting_team === 'A' ? displayTeamAName : displayTeamBName})`
-              : `🎯 Your Team is Bowling (${bowlingTeam === 'A' ? displayTeamAName : displayTeamBName})`}
+            {isSpectator ? (
+              <><EyeIcon size={13} /> Spectating{spectatorCount > 1 ? ` · ${spectatorCount} watching` : ''}</>
+            ) : isActiveBatter ? (
+              <><CricketBatIcon size={13} /> You are Batting</>
+            ) : isActiveBowler ? (
+              <><TargetIcon size={13} /> You are Bowling</>
+            ) : myMembership?.team === match.batting_team ? (
+              <><CricketBatIcon size={13} /> Your Team is Batting ({match.batting_team === 'A' ? displayTeamAName : displayTeamBName})</>
+            ) : (
+              <><TargetIcon size={13} /> Your Team is Bowling ({bowlingTeam === 'A' ? displayTeamAName : displayTeamBName})</>
+            )}
           </span>
         </div>
 
@@ -970,7 +997,7 @@ export default function ArenaPage() {
               title="Click to copy Room Code"
             >
               <span>Room: {roomId}</span>
-              <span className={styles.copyIcon}>{copiedRoomId ? '✅' : '📋'}</span>
+              <span className={styles.copyIcon}>{copiedRoomId ? <CheckIcon size={13} /> : <CopyIcon size={13} />}</span>
             </button>
 
             {/* Network Latency Indicator */}
@@ -983,7 +1010,7 @@ export default function ArenaPage() {
               onClick={handleToggleSound}
               title={isMuted ? 'Sound is OFF: Click to turn Sound ON and hear other players & game audio' : 'Sound is ON: Hearing players & game. Click to Mute'}
             >
-              {isMuted ? '🔇 Sound Off' : '🔊 Sound On'}
+              {isMuted ? <><VolumeOffIcon size={14} /><span>Sound Off</span></> : <><VolumeOnIcon size={14} /><span>Sound On</span></>}
             </button>
 
             {/* Pause / Resume match (players only) */}
@@ -994,7 +1021,7 @@ export default function ArenaPage() {
                 onClick={() => roomId && (isPaused ? resumeMatch(roomId) : pauseMatch(roomId))}
                 title={isPaused ? 'Resume Match' : 'Pause Match'}
               >
-                {isPaused ? '▶️ Resume' : '⏸️ Pause'}
+                {isPaused ? <><PlayIcon size={13} /><span>Resume</span></> : <><PauseIcon size={13} /><span>Pause</span></>}
               </button>
             )}
 
@@ -1005,7 +1032,8 @@ export default function ArenaPage() {
               onClick={() => setShowScorecard(true)}
               title="Open match scorecard"
             >
-              📋 Scorecard
+              <ClipboardIcon size={14} />
+              <span>Scorecard</span>
             </button>
 
             {/* Chat Drawer Toggle with unread counter */}
@@ -1015,7 +1043,8 @@ export default function ArenaPage() {
               onClick={() => setIsChatOpen(prev => !prev)}
               title="Toggle Match Chat"
             >
-              💬 Chat
+              <ChatIcon size={14} />
+              <span>Chat</span>
               {chatMessages.length > 0 && (
                 <span className={styles.badgePill}>{chatMessages.length}</span>
               )}
@@ -1031,7 +1060,8 @@ export default function ArenaPage() {
               onClick={() => setShowQuitModal(true)}
               title={isSpectator ? 'Stop Watching' : 'Quit Match'}
             >
-              🚪 {isSpectator ? 'Leave' : 'Quit'}
+              <LogOutIcon size={14} />
+              <span>{isSpectator ? 'Leave' : 'Quit'}</span>
             </button>
           </div>
 
@@ -1043,7 +1073,7 @@ export default function ArenaPage() {
             aria-label="Toggle mobile menu"
             title="Match Menu"
           >
-            <span className={styles.hamburgerIcon}>{isMobileMenuOpen ? '✕' : '☰'}</span>
+            <span className={styles.hamburgerIcon}>{isMobileMenuOpen ? <XIcon size={17} /> : <MenuIcon size={17} />}</span>
             {chatMessages.length > 0 && !isMobileMenuOpen && (
               <span className={styles.hamburgerBadge}>{chatMessages.length}</span>
             )}
@@ -1056,7 +1086,7 @@ export default function ArenaPage() {
           ============================================================ */}
       {showMicPrompt && !isSpectator && (
         <div className={styles.micPromptBanner} role="alert">
-          <span className={styles.micPromptIcon}>🎙️</span>
+          <span className={styles.micPromptIcon}><MicIcon size={20} /></span>
           <div className={styles.micPromptText}>
             <strong>Team Voice Chat Active</strong>
             <span>Click the mic button to speak with your teammates!</span>
@@ -1069,7 +1099,7 @@ export default function ArenaPage() {
                 dismissMicPrompt()
               }}
             >
-              🎙️ Open Mic
+              <MicIcon size={14} /> Open Mic
             </button>
             <button
               type="button"
@@ -1116,22 +1146,22 @@ export default function ArenaPage() {
             <div className={styles.cardHeaderBlue}>
               <div className={styles.headerTeamCol}>
                 <div className={styles.headerTeamName}>
-                  <span>🏏</span>
+                  <CricketBatIcon size={15} />
                   <span>{displayTeamAName}</span>
                 </div>
                 <div className={styles.headerScoreRow}>
-                  <span className={styles.headerRunsWkts}>
+                  <span className={`${styles.headerRunsWkts} tabular`}>
                     {match.team_a_runs}/{match.team_a_wickets}
                     {(Boolean(match.is_all_out_a) || (match.is_all_out && match.all_out_team === 'A') || (match.team_a_wickets >= teamAWicketLimit)) && (
                       <span className={styles.allOutBadgeHeader}>ALL OUT</span>
                     )}
                   </span>
-                  <span className={styles.headerOvers}>
+                  <span className={`${styles.headerOvers} tabular`}>
                     ({teamAOvers} / {match.overs} ov)
                   </span>
                 </div>
               </div>
-              <div className={styles.headerRightIcon}>🏏</div>
+              <div className={styles.headerRightIcon}><CricketBatIcon size={22} /></div>
             </div>
 
             {/* Run Rate Bar */}
@@ -1177,12 +1207,14 @@ export default function ArenaPage() {
                     <tr key={b.member.player.id}>
                       <td>
                         <div className={styles.playerCell}>
-                          <div className={styles.playerIcon}>👤</div>
+                          <div className={styles.playerIcon}>
+                            {b.member.player.display_name.trim().charAt(0).toUpperCase() || <UserIcon size={12} />}
+                          </div>
                           <div className={styles.playerNameCol}>
                             <span className={styles.tableName}>
                               {formatPlayerWithTeam(b.member.player.display_name, b.member.player.id, myPlayerId, b.member.team, myMembership?.team, b.member.is_captain)}
                             </span>
-                            <span className={styles.tableSub}>Right Hand Bat</span>
+                            <span className={styles.tableSub}>Batter</span>
                           </div>
                         </div>
                       </td>
@@ -1231,22 +1263,22 @@ export default function ArenaPage() {
             <div className={styles.cardHeaderOrange}>
               <div className={styles.headerTeamCol}>
                 <div className={styles.headerTeamName}>
-                  <span>⚾</span>
+                  <CricketBallIcon size={15} />
                   <span>{displayTeamBName}</span>
                 </div>
                 <div className={styles.headerScoreRow}>
-                  <span className={styles.headerRunsWkts}>
+                  <span className={`${styles.headerRunsWkts} tabular`}>
                     {match.team_b_runs}/{match.team_b_wickets}
                     {(Boolean(match.is_all_out_b) || (match.is_all_out && match.all_out_team === 'B') || (match.team_b_wickets >= teamBWicketLimit)) && (
                       <span className={styles.allOutBadgeHeader}>ALL OUT</span>
                     )}
                   </span>
-                  <span className={styles.headerOvers}>
+                  <span className={`${styles.headerOvers} tabular`}>
                     ({teamBOvers} / {match.overs} ov)
                   </span>
                 </div>
               </div>
-              <div className={styles.headerRightIcon}>⚾</div>
+              <div className={styles.headerRightIcon}><CricketBallIcon size={22} /></div>
             </div>
 
             {/* Run Rate Bar */}
@@ -1293,14 +1325,14 @@ export default function ArenaPage() {
                     <tr key={bw.member.player.id}>
                       <td>
                         <div className={styles.playerCell}>
-                          <div className={styles.playerIcon} style={{ background: 'rgba(234, 88, 12, 0.12)' }}>
-                            🎯
+                          <div className={styles.playerIcon} style={{ background: 'color-mix(in srgb, var(--color-team-b) 14%, var(--color-surface-2))', color: 'var(--color-team-b)' }}>
+                            <TargetIcon size={13} />
                           </div>
                           <div className={styles.playerNameCol}>
                             <span className={styles.tableName}>
                               {formatPlayerWithTeam(bw.member.player.display_name, bw.member.player.id, myPlayerId, bw.member.team, myMembership?.team, bw.member.is_captain)}
                             </span>
-                            <span className={styles.tableSub}>Right Arm Medium</span>
+                            <span className={styles.tableSub}>Bowler</span>
                           </div>
                         </div>
                       </td>
@@ -1343,12 +1375,14 @@ export default function ArenaPage() {
                     <tr>
                       <td>
                         <div className={styles.playerCell}>
-                          <span>🏏</span>
+                          <div className={styles.playerIcon} style={{ color: 'var(--color-team-a)' }}>
+                            <CricketBatIcon size={13} />
+                          </div>
                           <div className={styles.playerNameCol}>
                             <span className={styles.tableName}>
                               {formatPlayerWithTeam(strikerStat.member.player.display_name, strikerStat.member.player.id, myPlayerId, strikerStat.member.team, myMembership?.team, strikerStat.member.is_captain)}
                             </span>
-                            <span className={styles.tableSub}>Right Hand Bat</span>
+                            <span className={styles.tableSub}>Striker</span>
                           </div>
                         </div>
                       </td>
@@ -1363,12 +1397,14 @@ export default function ArenaPage() {
                     <tr>
                       <td>
                         <div className={styles.playerCell}>
-                          <div className={styles.playerIcon}>👤</div>
+                          <div className={styles.playerIcon}>
+                            {nonStrikerStat.member.player.display_name.trim().charAt(0).toUpperCase() || <UserIcon size={12} />}
+                          </div>
                           <div className={styles.playerNameCol}>
                             <span className={styles.tableName}>
                               {formatPlayerWithTeam(nonStrikerStat.member.player.display_name, nonStrikerStat.member.player.id, myPlayerId, nonStrikerStat.member.team, myMembership?.team, nonStrikerStat.member.is_captain)}
                             </span>
-                            <span className={styles.tableSub}>Left Hand Bat</span>
+                            <span className={styles.tableSub}>Non-Striker</span>
                           </div>
                         </div>
                       </td>
@@ -1389,7 +1425,7 @@ export default function ArenaPage() {
             {/* Dynamic Real-time Gameplay Role Banner */}
             <div className={`${styles.roleStatusBanner} ${isActiveBatter || myMembership?.team === match.batting_team ? styles.roleBatting : styles.roleBowling}`}>
               <span className={styles.roleIcon}>
-                {isSpectator ? '👀' : isActiveBatter || myMembership?.team === match.batting_team ? '🏏' : '🎯'}
+                {isSpectator ? <EyeIcon size={20} /> : isActiveBatter || myMembership?.team === match.batting_team ? <CricketBatIcon size={20} /> : <TargetIcon size={20} />}
               </span>
               <div className={styles.roleTextGroup}>
                 <span className={styles.roleMainText}>
@@ -1420,12 +1456,12 @@ export default function ArenaPage() {
             {/* Active Bowler Card Header */}
             <div className={styles.bowlerInfoBar}>
               <div className={styles.bowlerInfoLeft}>
-                <div className={styles.bowlerBadgeIcon}>🎯</div>
+                <div className={styles.bowlerBadgeIcon}><TargetIcon size={16} /></div>
                 <div className={styles.bowlerTextCol}>
                   <span className={styles.bowlerTitle}>
                     BOWLER: <span>{activeBowler ? formatPlayerWithTeam(activeBowler.player.display_name, activeBowler.player.id, myPlayerId, activeBowler.team, myMembership?.team, activeBowler.is_captain) : 'Awaiting Selection'}</span>
                   </span>
-                  <span className={styles.bowlerSubtext}>Right Arm Medium</span>
+                  <span className={styles.bowlerSubtext}>Active Attack</span>
                 </div>
               </div>
               <div className={styles.bowlerFiguresRight}>
@@ -1438,9 +1474,9 @@ export default function ArenaPage() {
             <div className={styles.deliveryPadArea}>
               <div className={styles.pickDeliveryHeading}>
                 {isActiveBatter
-                  ? '🏏 BATTER: PICK YOUR RUN SHOT'
+                  ? 'BATTER: PICK YOUR RUN SHOT'
                   : isActiveBowler
-                  ? '🎯 BOWLER: PICK YOUR DELIVERY'
+                  ? 'BOWLER: PICK YOUR DELIVERY'
                   : 'PICK YOUR DELIVERY'}
               </div>
 
@@ -1459,7 +1495,7 @@ export default function ArenaPage() {
                     textAlign: 'center',
                   }}
                 >
-                  ⚠️ Pick not accepted: {pickError.replace(/_/g, ' ')}
+                  Pick not accepted: {pickError.replace(/_/g, ' ')}
                 </div>
               )}
 
@@ -1476,7 +1512,7 @@ export default function ArenaPage() {
                         aria-label={`Pick ${n}`}
                       >
                         <HandGesture number={n} size={36} />
-                        <span className={styles.deliveryNum}>{n}</span>
+                        <span className={`${styles.deliveryNum} tabular`}>{n}</span>
                       </button>
                     ))}
                   </div>
@@ -1488,52 +1524,52 @@ export default function ArenaPage() {
                     disabled={selectedPick === null || pickSubmitted || isInningsBreak || Boolean(match.winner)}
                   >
                     {pickSubmitted
-                      ? '✅ Pick Locked & Sent'
+                      ? 'Pick Locked & Sent'
                       : isInningsBreak
-                      ? '⏳ Innings Break in Progress'
+                      ? 'Innings Break in Progress'
                       : match.winner
-                      ? '🏆 Match Finished'
+                      ? 'Match Finished'
                       : selectedPick !== null
-                      ? `🎯 Lock In ${selectedPick} Runs`
-                      : '👉 Choose 1, 2, 3, 4, 5, or 6'}
+                      ? `Lock In ${selectedPick} ${selectedPick === 1 ? 'Run' : 'Runs'}`
+                      : 'Select 1, 2, 3, 4, 5, or 6'}
                   </button>
                 </>
               ) : (
                 <div className={styles.spectatorDeliveryBanner}>
                   {isSpectator ? (
-                    <span>👀 You’re watching as a spectator — cheer in chat!</span>
+                    <span>Watching as a spectator — cheer in chat.</span>
                   ) : needsBatterSelect ? (
                     isBattingCaptain ? (
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                        <span>🏏 Batter dismissed! You are the batting captain.</span>
+                        <span>Batter dismissed! You are the batting captain.</span>
                         <button
                           type="button"
                           className="btn btn-primary"
-                          style={{ padding: '6px 16px', fontSize: '0.88rem' }}
+                          style={{ padding: '7px 16px', fontSize: '0.86rem' }}
                           onClick={() => setShowBatterModal(true)}
                         >
-                          Select Next Batter 🏏
+                          <CricketBatIcon size={15} /> Select Next Batter
                         </button>
                       </div>
                     ) : (
-                      <span>🔔 Batter dismissed! Waiting for Captain ({battingCaptain?.player.display_name}) to select next batter…</span>
+                      <span>Batter dismissed — waiting for Captain ({battingCaptain?.player.display_name}) to select next batter…</span>
                     )
                   ) : needsBowlerSelect ? (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                      <span>🎯 Over completed! You are the bowling captain.</span>
+                      <span>Over completed! You are the bowling captain.</span>
                       <button
                         type="button"
                         className="btn btn-primary"
-                        style={{ padding: '6px 16px', fontSize: '0.88rem' }}
+                        style={{ padding: '7px 16px', fontSize: '0.86rem' }}
                         onClick={() => setShowBowlerModal(true)}
                       >
-                        Select Bowler 🎯
+                        <TargetIcon size={15} /> Select Bowler
                       </button>
                     </div>
                   ) : isOverComplete ? (
-                    <span>🔔 Over completed! Waiting for Captain ({bowlingCaptain?.player.display_name}) to choose bowler…</span>
+                    <span>Over completed — waiting for Captain ({bowlingCaptain?.player.display_name}) to choose bowler…</span>
                   ) : (
-                    <span>👀 Watching the delivery in play…</span>
+                    <span>Watching the delivery in play…</span>
                   )}
                 </div>
               )}
@@ -1609,7 +1645,7 @@ export default function ArenaPage() {
       {awaitingFirstBall && !isPaused && !isSpectator && (
         <div className={styles.pausedOverlay} role="dialog" aria-modal="true" aria-label="Ready for the first ball">
           <div className={styles.pausedCard}>
-            <span style={{ fontSize: '3rem' }}>🏏</span>
+            <span className={styles.modalEmblem}><CricketBatIcon size={28} /></span>
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.8rem', margin: 0 }}>
               Are you ready for the first ball?
             </h2>
@@ -1656,11 +1692,11 @@ export default function ArenaPage() {
             <button
               type="button"
               className="btn btn-primary"
-              style={{ width: '100%', padding: '12px', fontWeight: 800 }}
+              style={{ width: '100%', padding: '12px', fontWeight: 700 }}
               disabled={myFirstBallReady || !allConnected}
               onClick={handleFirstBallReady}
             >
-              {myFirstBallReady ? '✅ Ready — waiting for other players' : '🏏 I’m Ready for the First Ball'}
+              {myFirstBallReady ? 'Ready — waiting for other players' : 'I’m Ready for the First Ball'}
             </button>
 
             <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
@@ -1682,7 +1718,7 @@ export default function ArenaPage() {
       {(showBowlerModal || (needsBowlerSelect && !match.active_bowler_id && !revealAnimation)) && (
         <div className={styles.bowlerModalOverlay} role="dialog" aria-modal aria-label="Select Bowler">
           <div className={styles.bowlerModalCard}>
-            <span style={{ fontSize: '2.5rem' }}>🎯</span>
+            <span className={styles.modalEmblem}><TargetIcon size={26} /></span>
             <h3 className={styles.bowlerModalTitle}>
               Select Bowler for Over {match.current_over + 1}
             </h3>
@@ -1698,7 +1734,7 @@ export default function ArenaPage() {
                   onClick={() => handleBowlerSelect(m.player.id)}
                 >
                   <span>{formatPlayerWithTeam(m.player.display_name, m.player.id, myPlayerId, m.team, myMembership?.team, m.is_captain)}</span>
-                  <span>👉 Select</span>
+                  <span>Select</span>
                 </button>
               ))}
             </div>
@@ -1720,7 +1756,7 @@ export default function ArenaPage() {
       {(showBatterModal || (needsBatterSelect && isBattingCaptain && !match.active_batter_id && !revealAnimation)) && (
         <div className={styles.bowlerModalOverlay} role="dialog" aria-modal aria-label="Select Next Batter">
           <div className={styles.bowlerModalCard}>
-            <span style={{ fontSize: '2.5rem' }}>🏏</span>
+            <span className={styles.modalEmblem}><CricketBatIcon size={26} /></span>
             <h3 className={styles.bowlerModalTitle}>
               Select Next Batter
             </h3>
@@ -1736,7 +1772,7 @@ export default function ArenaPage() {
                   onClick={() => handleBatterSelect(m.player.id)}
                 >
                   <span>{formatPlayerWithTeam(m.player.display_name, m.player.id, myPlayerId, m.team, myMembership?.team, m.is_captain)}</span>
-                  <span>🏏 Send to Bat</span>
+                  <span>Send to Bat</span>
                 </button>
               ))}
             </div>
@@ -1759,7 +1795,7 @@ export default function ArenaPage() {
       {allOutAnnouncement && !superOverAnnouncement && (
         <div className={styles.allOutOverlay}>
           <div className={styles.allOutCard}>
-            <div className={styles.allOutIcon}>💥</div>
+            <div className={styles.allOutIcon}><AlertIcon size={34} /></div>
             <h2 className={styles.allOutTitle}>ALL OUT!</h2>
             <p className={styles.allOutSubtitle}>
               <strong>{allOutAnnouncement.teamName}</strong> is all out!
@@ -1795,8 +1831,9 @@ export default function ArenaPage() {
                 type="button"
                 className={styles.chatCloseBtn}
                 onClick={() => setIsChatOpen(false)}
+                aria-label="Close chat"
               >
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
             <div className={styles.chatMessagesList}>
@@ -1849,7 +1886,7 @@ export default function ArenaPage() {
           className={`${styles.mobileTabBtn} ${activeMobileTab === 'game' ? styles.activeMobileTab : ''}`}
           onClick={() => setActiveMobileTab('game')}
         >
-          <span className={styles.mobileTabIcon}>🏏</span>
+          <span className={styles.mobileTabIcon}><CricketBatIcon size={18} /></span>
           <span>Game</span>
         </button>
         <button
@@ -1860,7 +1897,7 @@ export default function ArenaPage() {
             setIsChatOpen(true)
           }}
         >
-          <span className={styles.mobileTabIcon}>💬</span>
+          <span className={styles.mobileTabIcon}><ChatIcon size={18} /></span>
           <span>Chat</span>
         </button>
         {isTeamMatch && (
@@ -1872,7 +1909,7 @@ export default function ArenaPage() {
               setIsVoiceListOpen(true)
             }}
           >
-            <span className={styles.mobileTabIcon}>👥</span>
+            <span className={styles.mobileTabIcon}><UsersIcon size={18} /></span>
             <span>Voice</span>
           </button>
         )}
@@ -1885,7 +1922,7 @@ export default function ArenaPage() {
         <div className={styles.inningsBreakOverlay} role="dialog" aria-modal="true" aria-label="First Innings Over">
           <div className={styles.inningsBreakCard}>
             <div className={styles.inningsBreakHeader}>
-              <span className={styles.inningsBreakIcon}>🏏</span>
+              <span className={styles.inningsBreakIcon}><CricketBatIcon size={28} /></span>
               <h2 className={styles.inningsBreakTitle}>FIRST INNINGS OVER!</h2>
               <span className={styles.inningsBreakSub}>Innings Transition</span>
             </div>
@@ -1926,7 +1963,7 @@ export default function ArenaPage() {
       {matchFinished && !allOutAnnouncement && !superOverAnnouncement && (
         <div className={styles.finishedOverlay} role="dialog" aria-modal aria-label="Match Complete">
           <div className={styles.finishedCard}>
-            <span style={{ fontSize: '3.5rem' }}>🏆</span>
+            <span className={styles.modalEmblem}><TrophyIcon size={32} /></span>
             <div className={styles.finishedScores}>
               <span>{match.team_a_name || 'Team A'}: <strong>{match.team_a_runs}/{match.team_a_wickets}</strong></span>
               <span className={styles.finishedScoresVs}>vs</span>
@@ -1944,7 +1981,7 @@ export default function ArenaPage() {
       {isPaused && !matchFinished && !superOverAnnouncement && (
         <div className={styles.pausedOverlay} role="dialog" aria-modal aria-label="Match Paused">
           <div className={styles.pausedCard}>
-            <span style={{ fontSize: '3rem' }}>⏸️</span>
+            <span className={styles.modalEmblem}><PauseIcon size={28} /></span>
             <h2 style={{ fontFamily: 'var(--font-display)', fontSize: '1.8rem', margin: 0 }}>
               {pausedInfo?.reason === 'player_disconnected' ? 'Player Disconnected' : 'Match Paused'}
             </h2>
@@ -1970,7 +2007,7 @@ export default function ArenaPage() {
                 style={{ flex: 1 }}
                 onClick={() => roomId && syncRoom(roomId)}
               >
-                🔄 Refresh
+                <RefreshIcon size={14} /> Refresh
               </button>
               {!isSpectator && (
                 <button
@@ -1980,7 +2017,7 @@ export default function ArenaPage() {
                   disabled={!allConnected}
                   onClick={() => roomId && allConnected && resumeMatch(roomId)}
                 >
-                  {allConnected ? '▶️ Resume Match' : '⏳ Waiting for players'}
+                  {allConnected ? <><PlayIcon size={14} /> Resume Match</> : 'Waiting for players'}
                 </button>
               )}
             </div>
@@ -1994,7 +2031,7 @@ export default function ArenaPage() {
       {showQuitModal && (
         <div className={styles.quitModalOverlay} role="dialog" aria-modal="true" aria-labelledby="quit-title">
           <div className={styles.quitModalCard}>
-            <div className={styles.quitModalIcon}>{isSpectator ? '👀' : '⚠️'}</div>
+            <div className={styles.quitModalIcon}>{isSpectator ? <EyeIcon size={28} /> : <AlertIcon size={28} />}</div>
             <h3 id="quit-title" className={styles.quitModalTitle}>
               {isSpectator ? 'Stop watching this match?' : 'Are you sure you want to quit?'}
             </h3>
@@ -2034,7 +2071,7 @@ export default function ArenaPage() {
       {superOverAnnouncement && (
         <div className={styles.superOverOverlay} role="alert">
           <div className={styles.superOverCard}>
-            <div className={styles.superOverBadge}>⚔️ SUPER OVER</div>
+            <div className={styles.superOverBadge}><ZapIcon size={14} /> SUPER OVER</div>
             <h1 className={styles.superOverTitle}>MATCH TIED: ENTERING SUPER OVER</h1>
             <p className={styles.superOverSubtitle}>
               Main match ended in a tie! 1 Over per side • Maximum 2 Wickets
@@ -2054,14 +2091,14 @@ export default function ArenaPage() {
         <div className={styles.mobileMenuBackdrop} onClick={() => setIsMobileMenuOpen(false)}>
           <div className={styles.mobileMenuPanel} onClick={e => e.stopPropagation()}>
             <div className={styles.mobileMenuHeader}>
-              <span className={styles.mobileMenuTitle}>⚙️ Match Menu</span>
+              <span className={styles.mobileMenuTitle}>Match Menu</span>
               <button
                 type="button"
                 className={styles.mobileMenuCloseBtn}
                 onClick={() => setIsMobileMenuOpen(false)}
                 aria-label="Close menu"
               >
-                ✕
+                <XIcon size={17} />
               </button>
             </div>
 
@@ -2075,7 +2112,7 @@ export default function ArenaPage() {
                   setIsMobileMenuOpen(false)
                 }}
               >
-                <span>📋 Room: {roomId}</span>
+                <span className={styles.mobileMenuLabel}><CopyIcon size={15} /> Room: {roomId}</span>
                 <span className={styles.mobileItemSub}>{copiedRoomId ? 'Copied!' : 'Tap to copy'}</span>
               </button>
 
@@ -2089,8 +2126,8 @@ export default function ArenaPage() {
                     setIsMobileMenuOpen(false)
                   }}
                 >
-                  <span>👥 Voice List (Talk / Block)</span>
-                  <span className={styles.mobileItemSub}>Configure player voice permissions</span>
+                  <span className={styles.mobileMenuLabel}><UsersIcon size={15} /> Voice List (Talk / Block)</span>
+                  <span className={styles.mobileItemSub}>Permissions</span>
                 </button>
               )}
 
@@ -2103,8 +2140,8 @@ export default function ArenaPage() {
                   setIsMobileMenuOpen(false)
                 }}
               >
-                <span>📋 Match Scorecard</span>
-                <span className={styles.mobileItemSub}>Both teams, live stats & Player of the Match</span>
+                <span className={styles.mobileMenuLabel}><ClipboardIcon size={15} /> Match Scorecard</span>
+                <span className={styles.mobileItemSub}>Stats &amp; POTM</span>
               </button>
 
               {/* Match Chat Button */}
@@ -2116,7 +2153,7 @@ export default function ArenaPage() {
                   setIsMobileMenuOpen(false)
                 }}
               >
-                <span>💬 Match Chat</span>
+                <span className={styles.mobileMenuLabel}><ChatIcon size={15} /> Match Chat</span>
                 {chatMessages.length > 0 && (
                   <span className={styles.badgePill}>{chatMessages.length}</span>
                 )}
@@ -2129,7 +2166,10 @@ export default function ArenaPage() {
                 onClick={handleToggleSound}
                 title={isMuted ? 'Turn Sound On' : 'Turn Sound Off'}
               >
-                <span>{isMuted ? '🔇 Sound Off' : '🔊 Sound On'}</span>
+                <span className={styles.mobileMenuLabel}>
+                  {isMuted ? <VolumeOffIcon size={15} /> : <VolumeOnIcon size={15} />}
+                  {isMuted ? 'Sound Off' : 'Sound On'}
+                </span>
               </button>
 
               {/* Pause/Resume (players only) */}
@@ -2145,7 +2185,10 @@ export default function ArenaPage() {
                     setIsMobileMenuOpen(false)
                   }}
                 >
-                  <span>{isPaused ? '▶️ Resume Match' : '⏸️ Pause Match'}</span>
+                  <span className={styles.mobileMenuLabel}>
+                    {isPaused ? <PlayIcon size={15} /> : <PauseIcon size={15} />}
+                    {isPaused ? 'Resume Match' : 'Pause Match'}
+                  </span>
                 </button>
               )}
 
@@ -2168,7 +2211,8 @@ export default function ArenaPage() {
                   setShowQuitModal(true)
                 }}
               >
-                🚪 {isSpectator ? 'Stop Watching' : 'Quit Match'}
+                <LogOutIcon size={15} />
+                <span>{isSpectator ? 'Stop Watching' : 'Quit Match'}</span>
               </button>
             </div>
           </div>

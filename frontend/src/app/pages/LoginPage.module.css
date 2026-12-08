@@ -90,10 +90,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 11px;
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
-  font-size: 1.05rem;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-team-a) 10%, var(--color-surface-2));
+  border: 1px solid color-mix(in srgb, var(--color-team-a) 22%, transparent);
+  color: var(--color-team-a);
 }
 
 .benefit strong {

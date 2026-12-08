@@ -1,6 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import { LockIcon, UserIcon, UsersIcon } from './Icons'
 import styles from './Footer.module.css'
 
 export const Footer: React.FC = () => {
@@ -20,13 +21,13 @@ export const Footer: React.FC = () => {
               </div>
             </div>
             <p className={styles.description}>
-              A high-precision, server-authoritative multiplayer simulation honoring the timeless classroom classic. 
-              Designed for synchronized real-time matches with seamless innings, animated coin toss, and nostalgic spirit.
+              A server-authoritative multiplayer simulation honoring the timeless classroom classic.
+              Engineered for synchronized real-time innings, 3D coin tosses, and live squad play.
             </p>
           </div>
 
           <div className={styles.authorCol}>
-            <h4 className={styles.authorHeading}>Engineering & Development</h4>
+            <h4 className={styles.authorHeading}>Engineering &amp; Development</h4>
             <div className={styles.authorCard}>
               <div className={styles.authorNameRow}>
                 <span className={styles.authorName}>Created by Aswin N.</span>
@@ -68,17 +69,20 @@ export const Footer: React.FC = () => {
             {user && (
               <>
                 <Link to="/profile" className={styles.creatorLink} title="Your profile">
-                  👤 Profile
+                  <UserIcon size={13} />
+                  <span>Profile</span>
                 </Link>
                 <Link to="/friends" className={styles.creatorLink} title="Friends circle">
-                  🫂 Friends{pending > 0 ? ` (${pending})` : ''}
+                  <UsersIcon size={13} />
+                  <span>Friends{pending > 0 ? ` (${pending})` : ''}</span>
                 </Link>
               </>
             )}
             <Link to="/creator" className={styles.creatorLink} title="Creator dashboard">
-              🔒 Creator
+              <LockIcon size={13} />
+              <span>Creator</span>
             </Link>
-            <span className={styles.systemStatus}>Server-Authoritative • WebSocket v2.0 • Ultra-low Latency</span>
+            <span className={styles.systemStatus}>Server-Authoritative · WebSocket v2.0</span>
           </div>
         </div>
       </div>

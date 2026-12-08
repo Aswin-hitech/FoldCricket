@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import type { DeliveryReveal } from '../../services/types'
+import { AlertIcon, ClockIcon, CricketBatIcon, TargetIcon, ZapIcon } from './Icons'
 import styles from './PitchAnimation.module.css'
 
 interface BallOutcome {
@@ -27,23 +28,15 @@ interface PitchAnimationProps {
 }
 
 /**
- * TV Broadcast-style 3D Perspective Cricket Pitch & Stadium:
- * - Floodlights & night stadium atmosphere
- * - 3D perspective pitch strip with crease markings and wooden stumps
- * - Overhead over navigator & ball outcome circular chips
- * - Player cards for bowler (top) and batter (bottom)
- * - Live delivery countdown timer
- * - Dynamic animated ball trajectories & celebrations (WICKET, SIX, FOUR)
+ * TV Broadcast-style 3D Perspective Cricket Pitch & Stadium.
  */
 export const PitchAnimation: React.FC<PitchAnimationProps> = ({
   reveal,
   countdown,
-  hasBowler,
   isBatterSubmitted,
   isBowlerSubmitted,
   currentOver,
   currentBall,
-  totalOvers,
   recentBalls = [],
   activeBatterName = 'Batter',
   activeBowlerName = 'Bowler',
@@ -58,7 +51,6 @@ export const PitchAnimation: React.FC<PitchAnimationProps> = ({
   // 60fps Particle celebration effects on canvas
   useEffect(() => {
     if (!reveal) return
-    // Dead deliveries (timeout) get no celebration particles
     if (reveal.result === 'TIMEOUT') return
 
     const canvas = canvasRef.current
@@ -154,7 +146,6 @@ export const PitchAnimation: React.FC<PitchAnimationProps> = ({
   const isSix = reveal?.runs_scored === 6
   const isFour = reveal?.runs_scored === 4
 
-  // Construct current over ball slots (6 balls)
   const currentOverDisplay = `${currentOver}.${currentBall}`
   const overBalls: Array<{ label: string; type: 'neutral' | 'four' | 'six' | 'out' | 'empty' }> = []
   for (let i = 0; i < 6; i++) {
@@ -178,9 +169,10 @@ export const PitchAnimation: React.FC<PitchAnimationProps> = ({
 
   return (
     <div className={styles.stadiumContainer}>
-      {/* Stadium Overhead Lights */}
+      {/* Stadium Overhead Lights & Outfield Boundary Ring */}
       <div className={styles.floodlightLeft} />
       <div className={styles.floodlightRight} />
+      <div className={styles.outfieldRing} aria-hidden="true" />
 
       {/* Overhead Over Tracker & Ball Outcome Chips */}
       <div className={styles.overheadTracker}>
@@ -213,10 +205,12 @@ export const PitchAnimation: React.FC<PitchAnimationProps> = ({
 
       {/* Top Bowler Card at the Bowling Crease */}
       <div className={styles.bowlerPitchCard}>
-        <div className={styles.playerAvatarSmall}>👤</div>
+        <div className={`${styles.playerAvatarSmall} ${styles.bowlerDot}`}>
+          <TargetIcon size={15} />
+        </div>
         <div className={styles.playerMetaCol}>
           <span className={styles.playerName}>{activeBowlerName || 'Bowler'}</span>
-          <span className={styles.playerSub}>Right Arm</span>
+          <span className={styles.playerSub}>Bowling End</span>
         </div>
       </div>
 
@@ -265,7 +259,7 @@ export const PitchAnimation: React.FC<PitchAnimationProps> = ({
         {/* Particle Canvas */}
         <canvas ref={canvasRef} className={styles.particleCanvas} />
 
-        {/* Delivery Result Popup: WICKET or +Runs with 2-second smooth fade in and fade out */}
+        {/* Delivery Result Popup */}
         {reveal && (
           <div
             className={`${styles.deliveryResultPopup} ${
@@ -280,25 +274,25 @@ export const PitchAnimation: React.FC<PitchAnimationProps> = ({
                 : styles.popupRuns
             }`}
           >
-            <span className={styles.popupEmoji}>
-              {isWicket ? '💥' : isTimeout ? '⏱️' : isSix ? '🚀' : isFour ? '🔥' : '🏏'}
+            <span className={styles.popupBadgeIcon}>
+              {isWicket ? <AlertIcon size={22} /> : isTimeout ? <ClockIcon size={22} /> : isSix || isFour ? <ZapIcon size={22} /> : <CricketBatIcon size={22} />}
             </span>
             <div className={styles.popupTitle}>
               {isWicket
-                ? 'WICKET !!!'
+                ? 'WICKET!'
                 : isTimeout
                 ? 'DEAD BALL — RE-BOWL'
                 : isSix
-                ? '+6 MAXIMUM!'
+                ? '+6 MAXIMUM'
                 : isFour
-                ? '+4 BOUNDARY!'
+                ? '+4 BOUNDARY'
                 : `+${reveal.runs_scored} RUNS`}
             </div>
             <div className={styles.popupSub}>
               {isWicket
-                ? 'Equal numbers matched — Batter is OUT!'
+                ? 'Equal numbers matched — Batter is OUT'
                 : isTimeout
-                ? 'No pick in time — dead ball, this ball is re-bowled'
+                ? 'No pick in time — ball is re-bowled'
                 : `Batter chose ${reveal.batter_pick} vs Bowler ${reveal.bowler_pick}`}
             </div>
           </div>
@@ -307,32 +301,34 @@ export const PitchAnimation: React.FC<PitchAnimationProps> = ({
         {/* Center Countdown Timer */}
         {countdown !== null && countdown !== undefined && (
           <div className={styles.centerTimerBadge} data-urgent={countdown <= 5}>
-            <span className={styles.timerIcon}>⏱️</span>
-            <span className={styles.timerNum}>{countdown}s</span>
+            <ClockIcon size={15} className={styles.timerIcon} />
+            <span className={`${styles.timerNum} tabular`}>{countdown}s</span>
           </div>
         )}
 
         {/* Over Complete Message */}
         {isOverComplete && (
           <div className={styles.overCompleteBanner}>
-            <span className={styles.overCompleteEmoji}>🔔</span>
+            <div className={styles.overCompleteIconWrap}>
+              <TargetIcon size={20} />
+            </div>
             <div className={styles.overCompleteText}>
-              <strong>OVER COMPLETED!</strong>
+              <strong>OVER COMPLETED</strong>
               <span>
                 {isCaptainOrHost
-                  ? 'Select the bowler for the next over below'
+                  ? 'Select the bowler for the next over'
                   : `Waiting for Captain (${bowlingCaptainName || 'Bowling Captain'}) to choose bowler`}
               </span>
+              {isCaptainOrHost && onSelectBowlerClick && (
+                <button
+                  type="button"
+                  className={styles.chooseBowlerBtn}
+                  onClick={onSelectBowlerClick}
+                >
+                  Choose Bowler
+                </button>
+              )}
             </div>
-            {isCaptainOrHost && onSelectBowlerClick && (
-              <button
-                type="button"
-                className={styles.chooseBowlerBtn}
-                onClick={onSelectBowlerClick}
-              >
-                🎯 Choose Bowler
-              </button>
-            )}
           </div>
         )}
 
@@ -342,23 +338,27 @@ export const PitchAnimation: React.FC<PitchAnimationProps> = ({
             className={`${styles.readyChip} ${isBatterSubmitted ? styles.readyDone : ''}`}
             title={isBatterSubmitted ? 'Batter ready' : 'Batter choosing'}
           >
-            🏏 {isBatterSubmitted ? 'Ready' : 'Thinking'}
+            <CricketBatIcon size={12} />
+            <span>{isBatterSubmitted ? 'Batter Locked' : 'Batter Thinking'}</span>
           </div>
           <div
             className={`${styles.readyChip} ${isBowlerSubmitted ? styles.readyDone : ''}`}
             title={isBowlerSubmitted ? 'Bowler ready' : 'Bowler choosing'}
           >
-            🎯 {isBowlerSubmitted ? 'Ready' : 'Thinking'}
+            <TargetIcon size={12} />
+            <span>{isBowlerSubmitted ? 'Bowler Locked' : 'Bowler Thinking'}</span>
           </div>
         </div>
       </div>
 
       {/* Bottom Batter Card at the Batting Crease */}
       <div className={styles.batterPitchCard}>
-        <div className={styles.playerAvatarSmall}>🏏</div>
+        <div className={`${styles.playerAvatarSmall} ${styles.batterDot}`}>
+          <CricketBatIcon size={15} />
+        </div>
         <div className={styles.playerMetaCol}>
           <span className={styles.playerName}>{activeBatterName || 'Batter'}</span>
-          <span className={styles.playerSub}>Right Hand Bat</span>
+          <span className={styles.playerSub}>Striker End</span>
         </div>
       </div>
     </div>

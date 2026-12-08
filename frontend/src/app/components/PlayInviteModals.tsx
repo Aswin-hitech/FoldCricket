@@ -7,6 +7,7 @@ import {
   type PlayRequest,
 } from '../../services/social'
 import { accountErrorMessage } from '../../services/accounts'
+import { CricketBatIcon, UserIcon, UsersIcon, XIcon } from './Icons'
 import { PresenceBadge } from './PresenceBadge'
 import styles from './PlayInviteModals.module.css'
 
@@ -93,7 +94,7 @@ export function IncomingInviteModal() {
   return (
     <div className={styles.overlay} role="presentation">
       <div className={styles.modal} role="dialog" aria-modal="true" aria-label="Play invite">
-        <div className={styles.pulseRing} aria-hidden="true">🏏</div>
+        <div className={styles.pulseRing} aria-hidden="true"><CricketBatIcon size={24} /></div>
         <span className={styles.eyebrow}>Match invite</span>
         <h2 className={styles.title}>{active.player.display_name} wants to play</h2>
 
@@ -207,7 +208,7 @@ export function InviteComposer() {
     <div className={styles.overlay} role="presentation">
       <div className={styles.modal} role="dialog" aria-modal="true" aria-label="Invite to play">
         <button type="button" className={styles.modalClose} onClick={closeInvite} aria-label="Close">
-          ✕
+          <XIcon size={15} />
         </button>
         <span className={styles.eyebrow}>New match invite</span>
         <h2 className={styles.title}>Play with {inviteTarget.display_name}</h2>
@@ -236,14 +237,14 @@ export function InviteComposer() {
               className={mode === 'SOLO' ? styles.segmentActive : styles.segment}
               onClick={() => setMode('SOLO')}
             >
-              👤 Solo 1v1
+              <UserIcon size={14} /> Solo 1v1
             </button>
             <button
               type="button"
               className={mode === 'TEAM' ? styles.segmentActive : styles.segment}
               onClick={() => setMode('TEAM')}
             >
-              👥 Team
+              <UsersIcon size={14} /> Team
             </button>
           </div>
         </div>

@@ -13,6 +13,26 @@ import { Footer } from '../components/Footer'
 import { NetworkIndicator } from '../components/NetworkIndicator'
 import { VoiceChat } from '../components/VoiceChat'
 import { VoiceTour } from '../components/VoiceTour'
+import {
+  BookOpenIcon,
+  ChatIcon,
+  CheckIcon,
+  ClockIcon,
+  CoinIcon,
+  CopyIcon,
+  CricketBallIcon,
+  CricketBatIcon,
+  EditIcon,
+  EyeIcon,
+  LinkIcon,
+  LogOutIcon,
+  RefreshIcon,
+  SlidersIcon,
+  UserIcon,
+  UsersIcon,
+  VolumeOffIcon,
+  VolumeOnIcon,
+} from '../components/Icons'
 import { sound } from '../../services/sound'
 import { claimVoiceTour } from '../../services/voiceTour'
 import { formatPlayerWithTeam } from '../../utils/teamLabels'
@@ -360,7 +380,8 @@ export default function RoomPage() {
             syncRoom(roomId)
           }}
         >
-          🔄 Refresh Connection
+          <RefreshIcon size={15} />
+          <span>Refresh Connection</span>
         </button>
       </div>
     )
@@ -422,7 +443,8 @@ export default function RoomPage() {
           )}
           {isSpectator && (
             <span className={styles.statusBadge} data-status="SPECTATOR">
-              👀 Spectator
+              <EyeIcon size={12} />
+              <span>Spectator</span>
             </span>
           )}
           {inLobby && myMembership && (
@@ -438,7 +460,8 @@ export default function RoomPage() {
               }}
               title="Change the name other players see"
             >
-              ✏️ <span className={styles.controlLabel}>{myMembership.player.display_name}</span>
+              <EditIcon size={13} />
+              <span className={styles.controlLabel}>{myMembership.player.display_name}</span>
             </button>
           )}
         </div>
@@ -485,9 +508,10 @@ export default function RoomPage() {
                 setShowExitConfirm(true)
               }}
               title="Leave this lobby"
-              style={{ height: '36px', padding: '6px 14px', borderRadius: '999px', fontSize: '0.82rem', fontWeight: 700 }}
+              style={{ height: '36px', padding: '6px 14px', borderRadius: '999px', fontSize: '0.8rem', fontWeight: 700 }}
             >
-              🚪 <span className={styles.controlLabel}>Exit Lobby</span>
+              <LogOutIcon size={14} />
+              <span className={styles.controlLabel}>Exit Lobby</span>
             </button>
           )}
 
@@ -501,18 +525,20 @@ export default function RoomPage() {
               height: '36px',
               padding: '6px 14px',
               borderRadius: '999px',
-              fontSize: '0.82rem',
+              fontSize: '0.8rem',
               fontWeight: 700,
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              background: isSoundMuted ? 'var(--color-surface-2)' : 'rgba(34, 197, 94, 0.15)',
-              borderColor: isSoundMuted ? 'var(--color-border)' : 'rgba(34, 197, 94, 0.5)',
-              color: isSoundMuted ? 'var(--color-text)' : '#22c55e',
+              background: isSoundMuted ? 'var(--color-surface-2)' : 'color-mix(in srgb, var(--color-success) 13%, transparent)',
+              borderColor: isSoundMuted ? 'var(--color-border-strong)' : 'color-mix(in srgb, var(--color-success) 42%, transparent)',
+              color: isSoundMuted ? 'var(--color-text)' : 'var(--color-success)',
             }}
             aria-label={isSoundMuted ? 'Turn sound on' : 'Mute sound'}
           >
-            <span aria-hidden="true">{isSoundMuted ? '🔇' : '🔊'}</span>
+            <span aria-hidden="true" style={{ display: 'inline-flex' }}>
+              {isSoundMuted ? <VolumeOffIcon size={15} /> : <VolumeOnIcon size={15} />}
+            </span>
             <span className={styles.controlLabel}>{isSoundMuted ? 'Sound Off' : 'Sound On'}</span>
           </button>
 
@@ -530,7 +556,7 @@ export default function RoomPage() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ padding: '6px 10px', fontSize: '0.8rem' }}
+                style={{ padding: '5px 10px', fontSize: '0.76rem' }}
                 onClick={() => {
                   sound.playClick()
                   navigator.clipboard.writeText(room.join_code)
@@ -539,12 +565,12 @@ export default function RoomPage() {
                 }}
                 title="Copy room code"
               >
-                {copiedCode ? 'Copied! ✅' : 'Code'}
+                {copiedCode ? <><CheckIcon size={13} /><span>Copied</span></> : <><CopyIcon size={13} /><span>Code</span></>}
               </button>
               <button
                 type="button"
                 className="btn btn-primary"
-                style={{ padding: '6px 12px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                style={{ padding: '5px 12px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                 onClick={() => {
                   sound.playClick()
                   const link = `${window.location.origin}/join/${room.join_code}`
@@ -554,7 +580,7 @@ export default function RoomPage() {
                 }}
                 title="Copy direct invite link for friends"
               >
-                {copiedLink ? 'Link Copied! 📋' : '🔗 Copy Link'}
+                {copiedLink ? <><CheckIcon size={13} /><span>Link Copied</span></> : <><LinkIcon size={13} /><span>Copy Link</span></>}
               </button>
             </div>
           )}
@@ -569,18 +595,21 @@ export default function RoomPage() {
           <div className={styles.configCard}>
             <div className={styles.configHeader}>
               <div className={styles.configTitleRow}>
-                <span className={styles.sectionTitle}>⚙️ Match Configuration</span>
+                <span className={styles.sectionTitle}>
+                  <SlidersIcon size={15} /> Match Configuration
+                </span>
                 <span className={styles.modeBadge}>
-                  {room?.mode === 'SOLO' ? '👤 1v1 Solo' : '👥 Team Match'}
+                  {room?.mode === 'SOLO' ? <><UserIcon size={12} /> 1v1 Solo</> : <><UsersIcon size={12} /> Team Match</>}
                 </span>
               </div>
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                style={{ padding: '5px 12px', fontSize: '0.78rem' }}
                 onClick={() => setShowRules(true)}
               >
-                📋 View Rules
+                <BookOpenIcon size={14} />
+                <span>View Rules</span>
               </button>
             </div>
 
@@ -715,7 +744,7 @@ export default function RoomPage() {
             {/* Unassigned Players Pool (if any) */}
             {unassigned.length > 0 && (
               <div className={styles.unassigned}>
-                <p className={styles.unassignedLabel}>⏳ Waiting for Team Assignment</p>
+                <p className={styles.unassignedLabel}><ClockIcon size={13} /> Waiting for Team Assignment</p>
                 <div className={styles.unassignedList}>
                   {unassigned.map(m => (
                     <div key={m.player.id} className={styles.unassignedPlayer}>
@@ -765,7 +794,7 @@ export default function RoomPage() {
             {/* Spectator Gallery */}
             {spectators.length > 0 && (
               <div className={styles.unassigned}>
-                <p className={styles.unassignedLabel}>👀 Spectators ({spectators.length})</p>
+                <p className={styles.unassignedLabel}><EyeIcon size={13} /> Spectators ({spectators.length})</p>
                 <div className={styles.unassignedList}>
                   {spectators.map(m => (
                     <div key={m.player.id} className={styles.unassignedPlayer}>
@@ -821,7 +850,7 @@ export default function RoomPage() {
           <div className={styles.actionsBar}>
             {isSpectator ? (
               <div className={styles.spectatorNotice}>
-                <span>👀 You are watching as a spectator</span>
+                <span><EyeIcon size={15} /> You are watching as a spectator</span>
                 <small>You can chat with everyone. The host can move you into a team if a slot opens.</small>
               </div>
             ) : (
@@ -831,7 +860,7 @@ export default function RoomPage() {
                   className={`${styles.readyBtn} ${myMembership?.readiness === 'READY' ? styles.readyBtnActive : ''}`}
                   onClick={handleReadyToggle}
                 >
-                  {myMembership?.readiness === 'READY' ? '✅ You are Ready' : '🟢 Click to Get Ready'}
+                  {myMembership?.readiness === 'READY' ? <><CheckIcon size={17} /><span>You are Ready</span></> : <span>Ready Up</span>}
                 </button>
                 <span className={styles.readyHint}>
                   {myMembership?.readiness === 'READY' ? 'Waiting for host to start the toss' : 'Mark yourself ready to begin'}
@@ -843,12 +872,13 @@ export default function RoomPage() {
               <button
                 type="button"
                 className="btn btn-primary"
-                style={{ padding: '12px 28px', fontSize: '1.05rem', fontWeight: 700 }}
+                style={{ padding: '12px 26px', fontSize: '0.98rem', fontWeight: 700 }}
                 onClick={handleStartMatch}
                 disabled={!allReady}
                 title={!allReady ? 'Wait for all players to click Ready' : 'Start the match toss'}
               >
-                🪙 Start Toss & Match
+                <CoinIcon size={16} />
+                <span>Start Toss &amp; Match</span>
               </button>
             )}
           </div>
@@ -864,13 +894,13 @@ export default function RoomPage() {
         {/* Right – Integrated Match Lobby Chat */}
         <section className={styles.chatPanel}>
           <div className={styles.chatHeader}>
-            <span className={styles.sectionTitle}>💬 Lobby Chat</span>
+            <span className={styles.sectionTitle}><ChatIcon size={15} /> Lobby Chat</span>
             <span className={styles.chatCounter}>{chatMessages.length} msgs</span>
           </div>
 
           <div className={styles.chatMessages}>
             {chatMessages.length === 0 ? (
-              <p className={styles.chatEmpty}>No messages yet. Send a message to say hello! 👋</p>
+              <p className={styles.chatEmpty}>No messages yet. Send a message to say hello.</p>
             ) : (
               chatMessages.map((msg, i) => {
                 const senderMem = members.find(m => m.player.display_name === msg.display_name || m.player.id === msg.player_id)
@@ -910,7 +940,7 @@ export default function RoomPage() {
       {showRules && (
         <div className={styles.modalOverlay} role="dialog" aria-modal aria-label="Rules">
           <div className={styles.modal}>
-            <h2 className={styles.modalTitle}>📋 FoldCricket Match Rules</h2>
+            <h2 className={styles.modalTitle}><BookOpenIcon size={20} /> FoldCricket Match Rules</h2>
             <div className={styles.rulesContent}>
               <p>1. Each player picks a number from <strong>1, 2, 3, 4, 5, or 6</strong> per delivery.</p>
               <p>2. If both picks match exactly → the batter is <strong>OUT</strong>.</p>
@@ -928,7 +958,8 @@ export default function RoomPage() {
               style={{ width: '100%', padding: '12px', fontWeight: 700 }}
               onClick={handleAckRules}
             >
-              ✅ I Understand – Continue
+              <CheckIcon size={16} />
+              <span>I Understand – Continue</span>
             </button>
           </div>
         </div>
@@ -939,7 +970,7 @@ export default function RoomPage() {
         <div className={styles.modalOverlay} role="dialog" aria-modal aria-label="Exit lobby">
           <div className={styles.modal}>
             <h2 className={styles.modalTitle}>
-              {isSpectator ? '👀 Stop Watching?' : '🚪 Exit Lobby?'}
+              {isSpectator ? <><EyeIcon size={20} /> Stop Watching?</> : <><LogOutIcon size={20} /> Exit Lobby?</>}
             </h2>
             <p className={styles.modalText}>
               {isSpectator
@@ -1012,7 +1043,7 @@ export default function RoomPage() {
       {renameOpen && (
         <div className={styles.modalOverlay} role="dialog" aria-modal aria-label="Change your name">
           <form className={styles.modal} onSubmit={handleRenameSubmit}>
-            <h2 className={styles.modalTitle}>✏️ Change Your Name</h2>
+            <h2 className={styles.modalTitle}><EditIcon size={18} /> Change Your Name</h2>
             <p className={styles.modalText}>
               This is the name teammates and opponents see in the lobby and match.
             </p>
@@ -1166,7 +1197,7 @@ function TeamColumn({
           </div>
         ) : (
           <div className={styles.teamTitleWrap}>
-            <span className={styles.teamIcon}>{team === 'A' ? '🏏' : '⚾'}</span>
+            <span className={styles.teamIcon}>{team === 'A' ? <CricketBatIcon size={17} /> : <CricketBallIcon size={17} />}</span>
             <h3 className={styles.teamLabel}>{label}</h3>
             {canEditName && (
               <button
@@ -1176,7 +1207,7 @@ function TeamColumn({
                 title="Edit Team Name"
                 aria-label="Edit Team Name"
               >
-                ✏️
+                <EditIcon size={14} />
               </button>
             )}
           </div>
@@ -1196,7 +1227,9 @@ function TeamColumn({
               className={`${styles.playerRow} ${m.player.id === myPlayerId ? styles.myRow : ''}`}
             >
               <div className={styles.playerInfoCol}>
-                <div className={styles.playerAvatar}>👤</div>
+                <div className={styles.playerAvatar}>
+                  {m.player.display_name.trim().charAt(0).toUpperCase() || <UserIcon size={14} />}
+                </div>
                 <div className={styles.playerNameCol}>
                   <span className={styles.playerName}>
                     {formatPlayerWithTeam(m.player.display_name, m.player.id, myPlayerId, m.team, myTeam)}

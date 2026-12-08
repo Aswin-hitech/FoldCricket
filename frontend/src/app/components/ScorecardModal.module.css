@@ -61,13 +61,21 @@
 }
 
 .titleIcon {
-  font-size: 1.5rem;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-team-a) 12%, var(--color-surface));
+  border: 1px solid color-mix(in srgb, var(--color-team-a) 28%, transparent);
+  color: var(--color-team-a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-size: 1.25rem;
   color: var(--color-text);
 }
 
@@ -84,8 +92,9 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  font-size: 0.95rem;
-  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
   transition: all 0.15s ease;

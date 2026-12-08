@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react'
 import type { MatchScorecard } from '../../utils/scorecard'
 import { ScorecardView } from './ScorecardView'
+import { ClipboardIcon, XIcon } from './Icons'
 import styles from './ScorecardModal.module.css'
 
 interface ScorecardModalProps {
@@ -33,7 +34,7 @@ export const ScorecardModal: React.FC<ScorecardModalProps> = ({
       <div className={styles.card} onClick={e => e.stopPropagation()}>
         <header className={styles.header}>
           <div className={styles.titleGroup}>
-            <span className={styles.titleIcon}>📋</span>
+            <span className={styles.titleIcon}><ClipboardIcon size={20} /></span>
             <div>
               <h2 className={styles.title}>Match Scorecard</h2>
               <span className={styles.subtitle}>
@@ -42,7 +43,7 @@ export const ScorecardModal: React.FC<ScorecardModalProps> = ({
             </div>
           </div>
           <button type="button" className={styles.closeBtn} onClick={onClose} aria-label="Close scorecard">
-            ✕
+            <XIcon size={16} />
           </button>
         </header>
         <div className={styles.body}>

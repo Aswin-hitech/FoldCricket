@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
+import { MoonIcon, SunIcon } from '../app/components/Icons'
 
 export type Theme = 'light' | 'dark'
 
@@ -67,24 +68,27 @@ export const ThemeToggle: React.FC<{ className?: string }> = ({ className = '' }
         alignItems: 'center',
         justifyContent: 'center',
         gap: '6px',
-        padding: '6px 14px',
+        padding: '0 13px',
         borderRadius: '999px',
-        border: '1px solid var(--color-border)',
-        background: 'var(--color-surface-2)',
+        border: '1px solid var(--color-border-strong)',
+        background: 'var(--color-surface)',
         color: 'var(--color-text)',
         cursor: 'pointer',
-        fontSize: '0.82rem',
-        fontWeight: 600,
+        fontSize: '0.8rem',
+        fontWeight: 700,
         height: '36px',
         minHeight: '36px',
         maxHeight: '36px',
         boxSizing: 'border-box',
         verticalAlign: 'middle',
         whiteSpace: 'nowrap',
+        boxShadow: '0 1px 2px rgba(15, 23, 42, 0.05)',
         transition: 'all var(--transition)',
       }}
     >
-      <span style={{ fontSize: '1rem', lineHeight: 1 }}>{isDark ? '☀️' : '🌙'}</span>
+      <span style={{ display: 'inline-flex', color: isDark ? '#fbbf24' : 'var(--color-team-a)' }}>
+        {isDark ? <SunIcon size={15} /> : <MoonIcon size={15} />}
+      </span>
       <span>{isDark ? 'Light' : 'Dark'}</span>
     </button>
   )

@@ -49,7 +49,19 @@
 }
 
 .teamFlag {
-  font-size: 1.1rem;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-team-a);
+}
+
+.teamBlock[data-team='B'] .teamFlag {
+  color: var(--color-team-b);
 }
 
 .teamName {
@@ -203,8 +215,16 @@
 }
 
 .momTrophy {
-  font-size: 2.1rem;
-  line-height: 1;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.4);
+  color: #ca8a04;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .momBody {
@@ -267,7 +287,9 @@
 }
 
 .resultIcon {
-  font-size: 1.1rem;
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-team-a);
 }
 
 @media (max-width: 820px) {

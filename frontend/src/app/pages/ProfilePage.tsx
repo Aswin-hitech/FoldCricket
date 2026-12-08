@@ -11,6 +11,7 @@ import { startInstantMatch } from '../../services/instantMatch'
 import { AvatarPicker } from '../components/AvatarPicker'
 import { AccountHeader } from '../components/AccountHeader'
 import { Footer } from '../components/Footer'
+import { LockIcon, SparklesIcon, UserIcon, UsersIcon, ZapIcon } from '../components/Icons'
 import { sound } from '../../services/sound'
 import styles from './ProfilePage.module.css'
 
@@ -37,8 +38,8 @@ function ResultPill({ result }: { result: RecentMatch['result'] }) {
 function BadgeCard({ badge }: { badge: Badge }) {
   return (
     <div className={`${styles.badgeCard} ${badge.earned ? styles.badgeEarned : ''}`}>
-      <div className={`${styles.badgeIcon} ${badge.earned ? styles.badgeIconEarned : ''}`}>
-        {badge.earned ? badge.icon : '🔒'}
+        <div className={`${styles.badgeIcon} ${badge.earned ? styles.badgeIconEarned : ''}`}>
+        {badge.earned ? badge.icon : <LockIcon size={16} />}
       </div>
       <div className={styles.badgeBody}>
         <div className={styles.badgeTitleRow}>
@@ -259,7 +260,7 @@ export default function ProfilePage() {
       <main className={styles.main}>
         {freshBadges.length > 0 && (
           <div className={styles.freshBanner}>
-            <span className={styles.freshIcon}>🎉</span>
+            <span className={styles.freshIcon}><SparklesIcon size={20} /></span>
             <div>
               <strong>New badge{freshBadges.length > 1 ? 's' : ''}: {freshBadges.join(', ')}</strong>
               <p>Nice work — keep the streak going.</p>
@@ -310,7 +311,7 @@ export default function ProfilePage() {
 
             <div className={styles.heroActions}>
               <button type="button" className={`btn btn-primary ${styles.primary}`} onClick={playInstant} disabled={starting}>
-                {starting ? <span className={styles.miniSpinner} /> : '⚡ Instant match'}
+                {starting ? <span className={styles.miniSpinner} /> : <><ZapIcon size={15} /><span>Instant match</span></>}
               </button>
               <button type="button" className="btn btn-secondary" onClick={openEditor}>
                 Edit profile
@@ -322,7 +323,10 @@ export default function ProfilePage() {
               {defaults.wickets === 1 ? 'wicket' : 'wickets'}
             </p>
             <Link to="/friends" className={styles.friendsLink}>
-              🫂 {profile.friends_count} friend{profile.friends_count === 1 ? '' : 's'}
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <UsersIcon size={15} />
+                {profile.friends_count} friend{profile.friends_count === 1 ? '' : 's'}
+              </span>
               {profile.incoming_requests > 0 && (
                 <span className={styles.requestDot}>{profile.incoming_requests} new</span>
               )}
@@ -461,7 +465,7 @@ export default function ProfilePage() {
                         }))
                       }
                     >
-                      {mode === 'SOLO' ? '👤 Solo' : '👥 Team'}
+                      {mode === 'SOLO' ? <><UserIcon size={14} /> Solo</> : <><UsersIcon size={14} /> Team</>}
                     </button>
                   ))}
                 </div>

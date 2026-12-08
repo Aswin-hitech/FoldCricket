@@ -14,6 +14,7 @@ import {
 } from '../../services/accounts'
 import { AccountHeader } from '../components/AccountHeader'
 import { Footer } from '../components/Footer'
+import { ChatIcon, GamepadIcon, LockIcon } from '../components/Icons'
 import { PresenceBadge } from '../components/PresenceBadge'
 import styles from './PlayerPage.module.css'
 
@@ -249,7 +250,7 @@ export default function PlayerPage() {
               className="btn btn-secondary"
               onClick={() => void openChat(profile.user_id || profile.friend_code)}
             >
-              💬 Message
+              <ChatIcon size={15} /> Message
             </button>
             <button
               type="button"
@@ -271,7 +272,7 @@ export default function PlayerPage() {
                 })
               }
             >
-              🎮 Invite to play
+              <GamepadIcon size={15} /> Invite to play
             </button>
           </div>
         </section>
@@ -318,7 +319,7 @@ export default function PlayerPage() {
                     className={`${styles.badge} ${badge.earned ? styles.badgeEarned : styles.badgeLocked}`}
                     title={badge.description}
                   >
-                    <span className={styles.badgeIcon}>{badge.earned ? badge.icon : '🔒'}</span>
+                    <span className={styles.badgeIcon}>{badge.earned ? badge.icon : <LockIcon size={16} />}</span>
                     <div>
                       <strong>{badge.name}</strong>
                       <p>{badge.description}</p>
@@ -370,7 +371,7 @@ export default function PlayerPage() {
         ) : (
           <section className={styles.card}>
             <div className={styles.locked}>
-              <span>🔒</span>
+              <span><LockIcon size={24} /></span>
               <h2>Full stats are for friends</h2>
               <p>
                 You can see {profile.display_name}'s level and win summary. Add them as a friend to see career

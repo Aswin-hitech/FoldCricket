@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import type { TossInfo } from '../../services/types'
 import { sound } from '../../services/sound'
+import { CoinIcon, CricketBatIcon, TargetIcon } from './Icons'
 import styles from './CoinTossModal.module.css'
 
 interface CoinTossModalProps {
@@ -57,7 +58,7 @@ export const CoinTossModal: React.FC<CoinTossModalProps> = ({
   return (
     <div className={styles.overlay} role="dialog" aria-modal aria-label="Coin Toss">
       <div className={styles.card}>
-        <h2 className={styles.title}>🪙 The Match Toss</h2>
+        <h2 className={styles.title}><CoinIcon size={20} /> The Match Toss</h2>
 
         {/* 3D Coin Graphic */}
         <div className={styles.coinStage}>
@@ -67,11 +68,11 @@ export const CoinTossModal: React.FC<CoinTossModalProps> = ({
             }`}
           >
             <div className={`${styles.coinFace} ${styles.coinHeads}`}>
-              <span>👑</span>
+              <span className={styles.coinEmblem}>H</span>
               <small>HEADS</small>
             </div>
             <div className={`${styles.coinFace} ${styles.coinTails}`}>
-              <span>🏏</span>
+              <span className={styles.coinEmblem}><CricketBatIcon size={34} /></span>
               <small>TAILS</small>
             </div>
           </div>
@@ -83,30 +84,30 @@ export const CoinTossModal: React.FC<CoinTossModalProps> = ({
             {isCaller ? (
               <>
                 <p className={styles.prompt}>
-                  🪙 As the opponent, you call the toss! Choose <strong>Heads</strong> or <strong>Tails</strong>:
+                  As the opponent, you call the toss. Choose <strong>Heads</strong> or <strong>Tails</strong>:
                 </p>
                 <div className={styles.btnRow}>
                   <button
                     type="button"
                     className="btn btn-primary"
-                    style={{ flex: 1, padding: '14px', fontSize: '1.05rem' }}
+                    style={{ flex: 1, padding: '13px', fontSize: '0.96rem' }}
                     onClick={() => {
                       sound.playClick()
                       onCall('HEADS')
                     }}
                   >
-                    👑 HEADS
+                    HEADS
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    style={{ flex: 1, padding: '14px', fontSize: '1.05rem' }}
+                    style={{ flex: 1, padding: '13px', fontSize: '0.96rem' }}
                     onClick={() => {
                       sound.playClick()
                       onCall('TAILS')
                     }}
                   >
-                    🏏 TAILS
+                    TAILS
                   </button>
                 </div>
               </>
@@ -133,7 +134,7 @@ export const CoinTossModal: React.FC<CoinTossModalProps> = ({
               It's <strong>{displayResult || toss.coin_result}</strong>!
             </div>
             <p className={styles.winnerText}>
-              🎉 <strong>{toss.winner_name || `Team ${toss.winner_team}`}</strong> won the toss!
+              <strong>{toss.winner_name || `Team ${toss.winner_team}`}</strong> won the toss!
             </p>
 
             {isWinner ? (
@@ -143,24 +144,26 @@ export const CoinTossModal: React.FC<CoinTossModalProps> = ({
                   <button
                     type="button"
                     className="btn btn-success"
-                    style={{ flex: 1, padding: '14px', fontSize: '1.05rem' }}
+                    style={{ flex: 1, padding: '13px', fontSize: '0.96rem' }}
                     onClick={() => {
                       sound.playClick()
                       onDecide('BAT')
                     }}
                   >
-                    🏏 BAT FIRST
+                    <CricketBatIcon size={16} />
+                    <span>BAT FIRST</span>
                   </button>
                   <button
                     type="button"
                     className="btn btn-primary"
-                    style={{ flex: 1, padding: '14px', fontSize: '1.05rem' }}
+                    style={{ flex: 1, padding: '13px', fontSize: '0.96rem' }}
                     onClick={() => {
                       sound.playClick()
                       onDecide('BOWL')
                     }}
                   >
-                    🎯 BOWL FIRST
+                    <TargetIcon size={16} />
+                    <span>BOWL FIRST</span>
                   </button>
                 </div>
               </div>
@@ -178,7 +181,7 @@ export const CoinTossModal: React.FC<CoinTossModalProps> = ({
           <div className={styles.announcementSection}>
             <span className={styles.announcementBadge}>Toss Concluded</span>
             <h3 className={styles.announcementTitle}>
-              🎉 {toss.winner_name || `Team ${toss.winner_team}`} won the toss and chose to{' '}
+              {toss.winner_name || `Team ${toss.winner_team}`} won the toss and chose to{' '}
               <span style={{ color: toss.elected_choice === 'BAT' ? 'var(--color-success)' : 'var(--color-team-a)', textDecoration: 'underline' }}>
                 {toss.elected_choice === 'BAT' ? 'BAT FIRST' : 'BOWL FIRST'}
               </span>

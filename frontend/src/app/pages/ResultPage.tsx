@@ -12,6 +12,18 @@ import { CelebrationEffects } from '../components/CelebrationEffects'
 import { ScorecardView } from '../components/ScorecardView'
 import { buildMatchScorecard } from '../../utils/scorecard'
 import { FirstGameFeedbackModal } from '../components/FirstGameFeedbackModal'
+import {
+  AlertIcon,
+  AwardIcon,
+  ClipboardIcon,
+  ClockIcon,
+  CricketBatIcon,
+  EyeIcon,
+  HomeIcon,
+  RefreshIcon,
+  SparklesIcon,
+  TrophyIcon,
+} from '../components/Icons'
 import { sound } from '../../services/sound'
 import { vibration } from '../../services/vibration'
 import { stopVoiceSession } from '../../services/voiceSession'
@@ -123,21 +135,21 @@ export default function ResultPage() {
       </div>
 
       <div className={styles.content}>
-        {/* Outcome Trophy / Emoji */}
-        <div className={styles.trophy}>
-          {isSpectator ? '👀' : isWin ? '🏆' : isLoss ? '🏏' : isTie ? '🤝' : '🏆'}
+        {/* Outcome Emblem */}
+        <div className={styles.trophy} data-type={outcomeType}>
+          {isSpectator ? <EyeIcon size={36} /> : isWin ? <TrophyIcon size={38} /> : isLoss ? <CricketBatIcon size={36} /> : isTie ? <AwardIcon size={38} /> : <TrophyIcon size={38} />}
         </div>
 
         {/* 1. Mention the Match Score First */}
         <div className={styles.scoreSummaryBox}>
           <div className={styles.scoreSummaryItem}>
             <span className={styles.scoreSummaryTeam}>{match?.team_a_name || 'Team A'}</span>
-            <span className={styles.scoreSummaryRuns}>{teamATotal}/{match?.team_a_wickets ?? 0}</span>
+            <span className={`${styles.scoreSummaryRuns} tabular`}>{teamATotal}/{match?.team_a_wickets ?? 0}</span>
           </div>
           <span className={styles.scoreSummaryVs}>VS</span>
           <div className={styles.scoreSummaryItem}>
             <span className={styles.scoreSummaryTeam}>{match?.team_b_name || 'Team B'}</span>
-            <span className={styles.scoreSummaryRuns}>{teamBTotal}/{match?.team_b_wickets ?? 0}</span>
+            <span className={`${styles.scoreSummaryRuns} tabular`}>{teamBTotal}/{match?.team_b_wickets ?? 0}</span>
           </div>
         </div>
 
@@ -161,13 +173,13 @@ export default function ResultPage() {
         {/* Outcome Badge */}
         <div className={styles.outcomeBadge} data-type={outcomeType}>
           {isSpectator
-            ? '👀 THANKS FOR WATCHING'
+            ? 'THANKS FOR WATCHING'
             : isWin
-            ? '🎉 VICTORY'
+            ? 'VICTORY'
             : isLoss
-            ? '💔 MATCH OVER'
+            ? 'MATCH OVER'
             : isTie
-            ? '🤝 TIED MATCH'
+            ? 'TIED MATCH'
             : 'MATCH COMPLETE'}
         </div>
 
@@ -176,7 +188,7 @@ export default function ResultPage() {
         {/* Abrupted / Forfeit notification banner if game ended prematurely */}
         {isAbrupted && (
           <div className={styles.abruptedNotice}>
-            <span>⚠️</span>
+            <AlertIcon size={16} />
             <span>Match concluded early due to player disconnection or forfeit.</span>
           </div>
         )}
@@ -212,7 +224,7 @@ export default function ResultPage() {
 
         {/* Thank You Section */}
         <div className={styles.thankYouCard}>
-          <div className={styles.thankYouEmoji}>🏏✨</div>
+          <div className={styles.thankYouEmoji}><SparklesIcon size={24} /></div>
           <h2 className={styles.thankYouTitle}>
             {isSpectator ? 'Thanks for Watching FoldCricket!' : 'Thank You for Playing FoldCricket!'}
           </h2>
@@ -225,13 +237,15 @@ export default function ResultPage() {
 
         {/* Auto Return Countdown Notice */}
         <div className={styles.autoReturnBanner}>
-          <span>⏱️ Automatically returning to landing page in <strong>{countdown}s</strong></span>
+          <ClockIcon size={15} />
+          <span>Automatically returning to landing page in <strong className="tabular">{countdown}s</strong></span>
         </div>
 
         {/* Actions */}
         <div className={styles.actions}>
           <button className="btn btn-primary" onClick={() => navigate('/')}>
-            🏠 Return to Landing Page Now ({countdown}s)
+            <HomeIcon size={15} />
+            <span>Return to Landing Page ({countdown}s)</span>
           </button>
           {!isSpectator && (
             <button
@@ -242,7 +256,8 @@ export default function ResultPage() {
                 navigate(`/room/${roomId}`)
               }}
             >
-              🔄 Rematch in Lobby
+              <RefreshIcon size={15} />
+              <span>Rematch in Lobby</span>
             </button>
           )}
           <button
@@ -253,7 +268,8 @@ export default function ResultPage() {
               setShowFeedbackModal(true)
             }}
           >
-            📝 First Game Feedback Report
+            <ClipboardIcon size={15} />
+            <span>First Game Feedback</span>
           </button>
         </div>
       </div>
@@ -298,7 +314,7 @@ function TeamScore({
       className={`${styles.teamScore} ${isWinner ? styles.winnerCard : ''}`}
       data-team={team}
     >
-      {isWinner && <div className={styles.winnerBadge}>🏆 WINNER</div>}
+      {isWinner && <div className={styles.winnerBadge}><TrophyIcon size={11} /> WINNER</div>}
       <h2 className={styles.teamLabel}>
         {label} {isMyTeam && <small style={{ color: 'var(--color-team-a)' }}>(Your Team)</small>}
       </h2>

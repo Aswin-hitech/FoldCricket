@@ -44,9 +44,10 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 20px;
-  background: var(--color-surface);
+  background: var(--color-header-bg);
   border-bottom: 1px solid var(--color-border);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   position: sticky;
   top: 0;
   z-index: 50;
@@ -113,6 +114,9 @@
 }
 
 .matchSubtitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 0.76rem;
   color: var(--color-text-muted);
   font-weight: 600;
@@ -259,8 +263,16 @@
 }
 
 .micPromptIcon {
-  font-size: 1.6rem;
-  animation: pulse 1s infinite;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(59, 130, 246, 0.22);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  color: #60a5fa;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .micPromptText {
@@ -286,6 +298,9 @@
 }
 
 .micEnableBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: #2563eb;
   color: #ffffff;
   border: none;
@@ -351,7 +366,7 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--card-shadow), var(--surface-highlight);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -420,8 +435,15 @@
 }
 
 .headerRightIcon {
-  font-size: 1.8rem;
-  opacity: 0.9;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
 }
 
 /* Stats Row: CRR, RRR, Target */
@@ -486,15 +508,19 @@
 }
 
 .playerIcon {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: var(--color-surface-2);
   border: 1px solid var(--color-border);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.75rem;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--color-text);
+  flex-shrink: 0;
 }
 
 .playerNameCol {
@@ -569,8 +595,20 @@
 }
 
 .roleIcon {
-  font-size: 1.5rem;
-  line-height: 1;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-team-a);
+  flex-shrink: 0;
+}
+
+.roleBowling .roleIcon {
+  color: var(--color-team-b);
 }
 
 .roleTextGroup {
@@ -690,7 +728,7 @@
 }
 
 .deliveryCardBtn {
-  border: 2px solid var(--color-border);
+  border: 1.5px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface-2);
   color: var(--color-text);
@@ -699,17 +737,18 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
-  transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.06);
+  transition: all 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05), var(--surface-highlight);
   user-select: none;
 }
 
 .deliveryCardBtn:hover:not(:disabled) {
   border-color: var(--color-team-a);
+  background: var(--color-surface);
   transform: translateY(-3px);
-  box-shadow: 0 8px 16px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 10px 20px -6px color-mix(in srgb, var(--color-team-a) 28%, transparent);
 }
 
 .deliveryCardBtn:active:not(:disabled) {
@@ -718,10 +757,10 @@
 
 .deliveryCardSelected {
   border-color: var(--color-team-a) !important;
-  background: rgba(37, 99, 235, 0.12) !important;
+  background: color-mix(in srgb, var(--color-team-a) 12%, var(--color-surface)) !important;
   color: var(--color-team-a) !important;
-  box-shadow: 0 0 16px rgba(37, 99, 235, 0.5) !important;
-  transform: translateY(-2px) scale(1.05);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-team-a) 24%, transparent), 0 8px 18px -6px color-mix(in srgb, var(--color-team-a) 35%, transparent) !important;
+  transform: translateY(-2px) scale(1.03);
 }
 
 .deliveryCardDisabled {
@@ -1083,7 +1122,9 @@
 }
 
 .mobileTabIcon {
-  font-size: 1.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .activeMobileTab {
@@ -1190,9 +1231,17 @@
   gap: 6px;
 }
 
-.inningsBreakIcon {
-  font-size: 3.2rem;
-  line-height: 1;
+.inningsBreakIcon,
+.modalEmblem {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-team-a) 13%, var(--color-surface-2));
+  border: 1px solid color-mix(in srgb, var(--color-team-a) 30%, transparent);
+  color: var(--color-team-a);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .inningsBreakTitle {
@@ -1673,8 +1722,15 @@
 }
 
 .allOutIcon {
-  font-size: 3.5rem;
-  line-height: 1;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.38);
+  color: #ef4444;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .allOutTitle {
@@ -1845,8 +1901,15 @@
 }
 
 .quitModalIcon {
-  font-size: 2.8rem;
-  line-height: 1;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface-2));
+  border: 1px solid color-mix(in srgb, var(--color-danger) 28%, transparent);
+  color: var(--color-danger);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .quitModalTitle {
@@ -1913,7 +1976,9 @@
 }
 
 .superOverBadge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 5px 14px;
   border-radius: 999px;
   background: #f59e0b;
@@ -2070,7 +2135,17 @@
   border-top: 1px solid var(--color-border);
 }
 
+.mobileMenuLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .mobileQuitItem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   margin-top: 8px;
   padding: 12px;
   background: rgba(239, 68, 68, 0.15);

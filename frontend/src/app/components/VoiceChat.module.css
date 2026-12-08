@@ -51,7 +51,9 @@
 }
 
 .micIcon {
-  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .micLabel {
@@ -102,7 +104,7 @@
   border-radius: 999px;
   font-size: 0.76rem;
   font-weight: 600;
-  animation: fadeIn 2s ease;
+  animation: fadeIn 200ms ease;
   height: 36px;
   min-height: 36px;
   max-height: 36px;
@@ -180,7 +182,9 @@
 }
 
 .voiceListIcon {
-  font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .voiceListLabel {

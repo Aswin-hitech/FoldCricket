@@ -1,6 +1,6 @@
 /* ============================================================
-   HandCricket Live – Global CSS
-   Theme Support: Light Mode (Default) & Dark Mode
+   FoldCricket – Design System & Global Tokens
+   Themes: Daylight Pavilion (Light, default) & Night Stadium (Dark)
    ============================================================ */
 
 *, *::before, *::after {
@@ -10,32 +10,43 @@
 }
 
 /* ------------------------------------------------------------
-   LIGHT THEME (Default)
+   LIGHT THEME (Default – Daylight Pavilion)
    ------------------------------------------------------------ */
 :root {
   --theme: light;
 
   /* Backgrounds & Surfaces */
-  --color-bg: #f4f6fa;
+  --color-bg: #f3f5f9;
   --color-surface: #ffffff;
   --color-surface-2: #f8fafc;
-  --color-border: #e2e8f0;
-  --color-border-subtle: #edf2f7;
-  --color-header-bg: rgba(255, 255, 255, 0.92);
+  --color-surface-3: #eef2f7;
+  --color-border: rgba(15, 23, 42, 0.1);
+  --color-border-strong: rgba(15, 23, 42, 0.16);
+  --color-border-subtle: rgba(15, 23, 42, 0.06);
+  --color-header-bg: rgba(255, 255, 255, 0.86);
 
   /* Page Gradients */
-  --bg-gradient-page: radial-gradient(ellipse at top, #e0e7ff 0%, #f4f6fa 65%);
-  --bg-gradient-arena: radial-gradient(ellipse at 20% 0%, #dbeafe 0%, #f4f6fa 65%);
-  --bg-gradient-result: radial-gradient(ellipse at 50% 20%, rgba(22, 163, 74, 0.12) 0%, #f4f6fa 65%);
+  --bg-gradient-page:
+    radial-gradient(1000px 420px at 15% -5%, rgba(37, 99, 235, 0.08), transparent 65%),
+    radial-gradient(900px 420px at 90% 0%, rgba(234, 88, 12, 0.06), transparent 60%),
+    #f3f5f9;
+  --bg-gradient-arena:
+    radial-gradient(900px 400px at 20% 0%, rgba(37, 99, 235, 0.09), transparent 65%),
+    #f3f5f9;
+  --bg-gradient-result:
+    radial-gradient(900px 420px at 50% 0%, rgba(16, 185, 129, 0.1), transparent 62%),
+    #f3f5f9;
 
-  /* Teams */
-  --color-team-a: #2563eb;        /* blue */
+  /* Teams & Accents */
+  --color-team-a: #2563eb;
   --color-team-a-dim: #1d4ed8;
-  --color-team-b: #ea580c;        /* orange */
+  --color-team-b: #ea580c;
   --color-team-b-dim: #c2410c;
+  --color-secondary: #ea580c;
+  --color-gold: #d97706;
 
   /* Status */
-  --color-success: #16a34a;
+  --color-success: #059669;
   --color-warning: #d97706;
   --color-danger: #dc2626;
   --color-info: #0284c7;
@@ -46,70 +57,107 @@
   --color-text-muted: #64748b;
 
   /* Shadows & Glows */
-  --glow-team-a: 0 0 16px rgba(37, 99, 235, 0.25);
-  --glow-team-b: 0 0 16px rgba(234, 88, 12, 0.25);
-  --glow-success: 0 0 12px rgba(22, 163, 74, 0.25);
-  --card-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.08);
+  --glow-team-a: 0 8px 22px -6px rgba(37, 99, 235, 0.38);
+  --glow-team-b: 0 8px 22px -6px rgba(234, 88, 12, 0.35);
+  --glow-success: 0 8px 20px -6px rgba(5, 150, 105, 0.3);
+  --card-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 28px -8px rgba(15, 23, 42, 0.08);
+  --shadow-xl: 0 24px 60px -16px rgba(15, 23, 42, 0.24);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 
   /* Typography */
-  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Rajdhani', sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Barlow Condensed', 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Radius */
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
 
   /* Transitions */
-  --transition: 200ms ease;
+  --transition: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Legacy alias safety */
+  --bg-primary: var(--color-surface-2);
+  --bg-card: var(--color-surface);
+  --border-color: var(--color-border);
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-muted);
 }
 
 /* ------------------------------------------------------------
-   DARK THEME (Opt-in via data-theme="dark")
+   DARK THEME (Night Stadium Broadcast)
    ------------------------------------------------------------ */
 [data-theme="dark"] {
   --theme: dark;
 
   /* Backgrounds & Surfaces */
-  --color-bg: #0a0e1a;
-  --color-surface: #111827;
-  --color-surface-2: #1a2235;
-  --color-border: #1e2d45;
-  --color-border-subtle: #172338;
-  --color-header-bg: rgba(17, 24, 39, 0.92);
+  --color-bg: #070b14;
+  --color-surface: #0e1525;
+  --color-surface-2: #141d31;
+  --color-surface-3: #1b2740;
+  --color-border: rgba(148, 163, 184, 0.14);
+  --color-border-strong: rgba(148, 163, 184, 0.24);
+  --color-border-subtle: rgba(148, 163, 184, 0.08);
+  --color-header-bg: rgba(14, 21, 37, 0.84);
 
   /* Page Gradients */
-  --bg-gradient-page: radial-gradient(ellipse at top, #0d1b3e 0%, var(--color-bg) 70%);
-  --bg-gradient-arena: radial-gradient(ellipse at 20% 0%, rgba(15, 30, 70, 0.8) 0%, var(--color-bg) 60%);
-  --bg-gradient-result: radial-gradient(ellipse at 50% 20%, rgba(34, 197, 94, 0.12) 0%, var(--color-bg) 60%);
+  --bg-gradient-page:
+    radial-gradient(1100px 460px at 15% -8%, rgba(59, 130, 246, 0.15), transparent 65%),
+    radial-gradient(900px 420px at 88% 0%, rgba(249, 115, 22, 0.1), transparent 60%),
+    #070b14;
+  --bg-gradient-arena:
+    radial-gradient(1000px 440px at 50% -5%, rgba(30, 64, 175, 0.22), transparent 65%),
+    #070b14;
+  --bg-gradient-result:
+    radial-gradient(950px 440px at 50% 0%, rgba(16, 185, 129, 0.14), transparent 62%),
+    #070b14;
 
-  /* Teams */
+  /* Teams & Accents */
   --color-team-a: #3b82f6;
-  --color-team-a-dim: #1d4ed8;
+  --color-team-a-dim: #2563eb;
   --color-team-b: #f97316;
-  --color-team-b-dim: #c2410c;
+  --color-team-b-dim: #ea580c;
+  --color-secondary: #f97316;
+  --color-gold: #f59e0b;
 
   /* Status */
-  --color-success: #22c55e;
-  --color-warning: #eab308;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
   --color-danger: #ef4444;
   --color-info: #06b6d4;
 
   /* Typography Colors */
-  --color-text: #e2e8f0;
-  --color-text-dim: #94a3b8;
-  --color-text-muted: #64748b;
+  --color-text: #f1f5f9;
+  --color-text-dim: #cbd5e1;
+  --color-text-muted: #94a3b8;
 
   /* Shadows & Glows */
-  --glow-team-a: 0 0 16px rgba(59, 130, 246, 0.4);
-  --glow-team-b: 0 0 16px rgba(249, 115, 22, 0.4);
-  --glow-success: 0 0 12px rgba(34, 197, 94, 0.3);
-  --card-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
+  --glow-team-a: 0 8px 26px -6px rgba(59, 130, 246, 0.45);
+  --glow-team-b: 0 8px 26px -6px rgba(249, 115, 22, 0.42);
+  --glow-success: 0 8px 24px -6px rgba(16, 185, 129, 0.35);
+  --card-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 14px 36px -12px rgba(0, 0, 0, 0.55);
+  --shadow-xl: 0 28px 70px -18px rgba(0, 0, 0, 0.72);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+  /* Legacy alias safety */
+  --bg-primary: var(--color-surface-2);
+  --bg-card: var(--color-surface);
+  --border-color: var(--color-border);
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-muted);
 }
 
 html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
@@ -120,17 +168,24 @@ body {
   line-height: 1.5;
   overflow-x: hidden;
   transition: background-color var(--transition), color var(--transition);
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+/* Tabular numerals for crisp scoreboards & counters */
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Scrollbar */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: var(--color-surface); }
-::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-text-muted); }
 
 /* Focus visible */
 :focus-visible {
   outline: 2px solid var(--color-team-a);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 /* Utility classes */
@@ -149,11 +204,11 @@ body {
 /* Animations */
 @keyframes pulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
+  50% { opacity: 0.45; }
 }
 
 @keyframes slideIn {
-  from { transform: translateY(12px); opacity: 0; }
+  from { transform: translateY(8px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
 
@@ -168,17 +223,16 @@ body {
 }
 
 .fadeIn {
-  animation: fadeIn 2s ease forwards;
+  animation: fadeIn 220ms ease forwards;
 }
 
 .fadeOut {
-  animation: fadeOut 2s ease forwards;
+  animation: fadeOut 220ms ease forwards;
 }
 
 @keyframes bounceIn {
-  0% { transform: scale(0.3); opacity: 0; }
-  50% { transform: scale(1.05); opacity: 0.8; }
-  70% { transform: scale(0.9); opacity: 0.9; }
+  0% { transform: scale(0.92); opacity: 0; }
+  70% { transform: scale(1.02); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
 
@@ -200,15 +254,19 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 20px;
-  border: none;
+  padding: 10px 18px;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   font-family: var(--font-body);
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: -0.005em;
   cursor: pointer;
   transition: all var(--transition);
   text-decoration: none;
+  position: relative;
+  overflow: hidden;
+  user-select: none;
 }
 
 .btn:disabled {
@@ -216,32 +274,48 @@ body {
   cursor: not-allowed;
 }
 
+.btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
 .btn-primary {
-  background: var(--color-team-a);
-  color: white;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-team-a) 94%, #fff), var(--color-team-a-dim));
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--color-team-a-dim);
+  filter: brightness(1.06);
   box-shadow: var(--glow-team-a);
+  transform: translateY(-1px);
 }
 
 .btn-secondary {
   background: var(--color-surface-2);
   color: var(--color-text);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 .btn-secondary:hover:not(:disabled) {
-  background: var(--color-border);
+  background: var(--color-surface-3);
+  border-color: color-mix(in srgb, var(--color-team-a) 40%, var(--color-border));
 }
 
 .btn-danger {
-  background: var(--color-danger);
-  color: white;
+  background: linear-gradient(180deg, #ef4444, #dc2626);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);
+}
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
 .btn-success {
-  background: var(--color-success);
+  background: linear-gradient(180deg, #10b981, #059669);
   color: #ffffff;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.28);
+}
+.btn-success:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
 /* Card */
@@ -250,24 +324,27 @@ body {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: 24px;
-  box-shadow: var(--card-shadow);
+  box-shadow: var(--card-shadow), var(--surface-highlight);
 }
 
 /* Input */
 .input {
   width: 100%;
-  padding: 10px 14px;
+  padding: 11px 14px;
   background: var(--color-surface-2);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   color: var(--color-text);
   font-family: var(--font-body);
-  font-size: 1rem;
-  transition: border-color var(--transition), background-color var(--transition);
+  font-size: 0.95rem;
+  font-weight: 500;
+  transition: border-color var(--transition), background-color var(--transition), box-shadow var(--transition);
 }
 .input:focus {
   outline: none;
+  background: var(--color-surface);
   border-color: var(--color-team-a);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-team-a) 16%, transparent);
 }
 .input::placeholder {
   color: var(--color-text-muted);
@@ -277,25 +354,27 @@ body {
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  gap: 4px;
+  padding: 3px 9px;
   border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
-.badge-a { background: rgba(37, 99, 235, 0.12); color: var(--color-team-a); border: 1px solid rgba(37, 99, 235, 0.25); }
-.badge-b { background: rgba(234, 88, 12, 0.12); color: var(--color-team-b); border: 1px solid rgba(234, 88, 12, 0.25); }
-.badge-success { background: rgba(22, 163, 74, 0.15); color: var(--color-success); border: 1px solid rgba(22, 163, 74, 0.25); }
-.badge-warning { background: rgba(217, 119, 6, 0.15); color: var(--color-warning); border: 1px solid rgba(217, 119, 6, 0.25); }
-.badge-danger { background: rgba(220, 38, 38, 0.15); color: var(--color-danger); border: 1px solid rgba(220, 38, 38, 0.25); }
+.badge-a { background: color-mix(in srgb, var(--color-team-a) 12%, transparent); color: var(--color-team-a); border: 1px solid color-mix(in srgb, var(--color-team-a) 28%, transparent); }
+.badge-b { background: color-mix(in srgb, var(--color-team-b) 12%, transparent); color: var(--color-team-b); border: 1px solid color-mix(in srgb, var(--color-team-b) 28%, transparent); }
+.badge-success { background: color-mix(in srgb, var(--color-success) 13%, transparent); color: var(--color-success); border: 1px solid color-mix(in srgb, var(--color-success) 30%, transparent); }
+.badge-warning { background: color-mix(in srgb, var(--color-warning) 13%, transparent); color: var(--color-warning); border: 1px solid color-mix(in srgb, var(--color-warning) 30%, transparent); }
+.badge-danger { background: color-mix(in srgb, var(--color-danger) 13%, transparent); color: var(--color-danger); border: 1px solid color-mix(in srgb, var(--color-danger) 30%, transparent); }
 
 /* Layout */
 .page {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  animation: pageSlideFadeIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .container {
@@ -305,19 +384,10 @@ body {
   padding: 0 16px;
 }
 
-/* ============================================================
-   ANIMATIONS & TRANSITIONS SUITE
-   ============================================================ */
-
-/* Page Entry Transition */
-.page {
-  animation: pageSlideFadeIn 2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
 @keyframes pageSlideFadeIn {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -341,57 +411,25 @@ body {
 /* Gentle Floating */
 @keyframes floatGently {
   0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
+  50% { transform: translateY(-4px); }
 }
 
 /* Score Count Update Pop */
 @keyframes scorePop {
   0% { transform: scale(1); }
-  40% { transform: scale(1.22); color: #fbbf24; text-shadow: 0 0 20px #fbbf24; }
+  40% { transform: scale(1.18); color: #fbbf24; text-shadow: 0 0 18px rgba(251, 191, 36, 0.6); }
   100% { transform: scale(1); }
 }
 
 .scorePopAnim {
-  animation: scorePop 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-/* Dramatic Wicket Shake */
-@keyframes shakeDramatic {
-  0%, 100% { transform: translateX(0); }
-  15% { transform: translateX(-8px) rotate(-1.5deg); }
-  30% { transform: translateX(8px) rotate(1.5deg); }
-  45% { transform: translateX(-6px) rotate(-1deg); }
-  60% { transform: translateX(6px) rotate(1deg); }
-  75% { transform: translateX(-3px); }
-  90% { transform: translateX(3px); }
-}
-
-/* Neon Pulse for Active Player */
-@keyframes neonPulse {
-  0%, 100% {
-    box-shadow: 0 0 10px rgba(37, 99, 235, 0.3), inset 0 0 6px rgba(37, 99, 235, 0.15);
-  }
-  50% {
-    box-shadow: 0 0 24px rgba(37, 99, 235, 0.75), inset 0 0 14px rgba(37, 99, 235, 0.35);
-  }
-}
-
-/* Elevated Button Transitions */
-.btn {
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  position: relative;
-  overflow: hidden;
-}
-
-.btn:active:not(:disabled) {
-  transform: scale(0.96);
+  animation: scorePop 0.42s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 /* Smooth Card Hover Lift */
 .cardHoverLift {
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 .cardHoverLift:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.15);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-xl);
 }

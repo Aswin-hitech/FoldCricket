@@ -17,6 +17,7 @@ import {
 } from '../../services/accounts'
 import { AccountHeader } from '../components/AccountHeader'
 import { Footer } from '../components/Footer'
+import { ChatIcon, GamepadIcon, SearchIcon, UsersIcon } from '../components/Icons'
 import { PresenceBadge } from '../components/PresenceBadge'
 import styles from './FriendsPage.module.css'
 
@@ -234,7 +235,7 @@ export default function FriendsPage() {
             <span>Search by player ID or username</span>
           </div>
           <div className={styles.searchWrap}>
-            <span className={styles.searchIcon}>🔍</span>
+            <span className={styles.searchIcon}><SearchIcon size={15} /></span>
             <input
               className={`input ${styles.searchInput}`}
               value={query}
@@ -273,7 +274,7 @@ export default function FriendsPage() {
                         className="btn btn-secondary"
                         onClick={() => void openChat(person.user_id || person.friend_code)}
                       >
-                        💬 Chat
+                        <ChatIcon size={14} /> Chat
                       </button>
                       <button
                         type="button"
@@ -295,7 +296,7 @@ export default function FriendsPage() {
                           })
                         }
                       >
-                        🎮 Invite
+                        <GamepadIcon size={14} /> Invite
                       </button>
                       {person.relationship === 'self' && <span className={styles.muted}>You</span>}
                       {person.relationship === 'friend' && (
@@ -414,7 +415,7 @@ export default function FriendsPage() {
             <p className={styles.hint}>Loading your circle…</p>
           ) : friends.length === 0 ? (
             <div className={styles.empty}>
-              <span>🫂</span>
+              <span><UsersIcon size={28} /></span>
               <p>No friends yet. Search their player ID above to send your first request.</p>
             </div>
           ) : (
@@ -457,7 +458,7 @@ export default function FriendsPage() {
                           className={styles.ghostBtn}
                           onClick={() => void openChat(friend.user_id || friend.friend_code)}
                         >
-                          💬 Chat
+                          <ChatIcon size={13} /> Chat
                         </button>
                         <button
                           type="button"
@@ -479,7 +480,7 @@ export default function FriendsPage() {
                             })
                           }
                         >
-                          🎮 Invite
+                          <GamepadIcon size={13} /> Invite
                         </button>
                         <button type="button" className={styles.ghostBtn} onClick={() => setConfirming(friend.friend_code)}>
                           Remove

@@ -1,8 +1,10 @@
 .stadiumContainer {
   width: 100%;
   height: 100%;
-  min-height: 400px;
-  background: radial-gradient(ellipse at 50% 20%, #1e3a5f 0%, #0f1d32 60%, #091320 100%);
+  min-height: 410px;
+  background:
+    radial-gradient(ellipse at 50% 54%, rgba(16, 185, 129, 0.14) 0%, transparent 56%),
+    radial-gradient(ellipse at 50% 15%, #163053 0%, #0b1628 62%, #060d18 100%);
   border-radius: var(--radius-lg);
   position: relative;
   overflow: hidden;
@@ -11,8 +13,20 @@
   align-items: center;
   justify-content: space-between;
   padding: 16px 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.4);
   user-select: none;
+}
+
+.outfieldRing {
+  position: absolute;
+  width: 92%;
+  height: 70%;
+  top: 17%;
+  left: 4%;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  background: radial-gradient(ellipse at 50% 50%, rgba(16, 185, 129, 0.08) 0%, transparent 72%);
+  pointer-events: none;
 }
 
 /* Floodlights simulation in stadium sky */
@@ -151,10 +165,26 @@
 }
 
 .playerAvatarSmall {
-  font-size: 1.2rem;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   display: flex;
   align-items: center;
   justify-content: center;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.bowlerDot {
+  background: rgba(249, 115, 22, 0.25);
+  border: 1px solid rgba(249, 115, 22, 0.55);
+  color: #fb923c;
+}
+
+.batterDot {
+  background: rgba(59, 130, 246, 0.25);
+  border: 1px solid rgba(59, 130, 246, 0.55);
+  color: #60a5fa;
 }
 
 .playerMetaCol {
@@ -435,7 +465,12 @@
 }
 
 .timerIcon {
-  font-size: 1.1rem;
+  color: #4ade80;
+  flex-shrink: 0;
+}
+
+.centerTimerBadge[data-urgent='true'] .timerIcon {
+  color: #f87171;
 }
 
 .timerNum {
@@ -467,8 +502,17 @@
   animation: bounceIn 0.3s ease;
 }
 
-.overCompleteEmoji {
-  font-size: 1.8rem;
+.overCompleteIconWrap {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  color: #fbbf24;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .overCompleteText {
@@ -513,13 +557,16 @@
 }
 
 .readyChip {
-  font-size: 0.72rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(15, 23, 42, 0.72);
+  color: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   transition: all 0.2s ease;
 }
 
@@ -595,8 +642,16 @@
 }
 .popupRuns .popupTitle { color: #ffffff; }
 
-.popupEmoji {
-  font-size: 2.2rem;
+.popupBadgeIcon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2px;
 }
 
 .popupTitle {

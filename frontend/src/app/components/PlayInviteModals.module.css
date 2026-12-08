@@ -227,6 +227,10 @@
 
 .segment,
 .segmentActive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 9px 8px;
   border: 1px solid transparent;
   border-radius: 9px;

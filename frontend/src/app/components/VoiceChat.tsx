@@ -19,6 +19,7 @@ import type {
   VoicePermissionEntry,
 } from '../../services/types'
 import { VideoCallPanel } from './VideoCallPanel'
+import { MicIcon, MicOffIcon, UsersIcon, VideoIcon, VolumeOffIcon, VolumeOnIcon, XIcon } from './Icons'
 import { stopVoiceSession, voiceSession } from '../../services/voiceSession'
 import styles from './VoiceChat.module.css'
 
@@ -1493,7 +1494,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
         data-tour="mic"
       >
         <span className={styles.micIcon}>
-          {!micEnabled ? '🎙️' : isMuted ? '🔇' : '🎙️'}
+          {!micEnabled ? <MicIcon size={15} /> : isMuted ? <MicOffIcon size={15} /> : <MicIcon size={15} />}
         </span>
         <span className={styles.micLabel}>
           {!micEnabled ? 'Connect Mic' : isMuted ? 'Mic Muted' : 'Mic On'}
@@ -1527,7 +1528,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
         aria-label="Toggle Camera"
       >
         <span className={styles.micIcon}>
-          {cameraOn ? '🎥' : videoMode === 'call' ? '🟢' : '📷'}
+          <VideoIcon size={15} />
         </span>
         <span className={styles.micLabel}>
           {videoMode === 'call' ? (cameraOn ? 'In Video Call' : 'Camera Off') : videoMode === 'broadcast' ? 'Camera On' : 'Video'}
@@ -1544,7 +1545,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
           title="Show incoming live video"
           aria-label="Show incoming live video"
         >
-          <span className={styles.micIcon}>📹</span>
+          <span className={styles.micIcon}><VideoIcon size={15} /></span>
           <span className={styles.micLabel}>Live ({remoteVideoIds.length})</span>
         </button>
       )}
@@ -1558,7 +1559,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
         aria-label="Open Voice Control"
         data-tour="voice-list"
       >
-        <span className={styles.voiceListIcon}>👥</span>
+        <span className={styles.voiceListIcon}><UsersIcon size={15} /></span>
         <span className={styles.voiceListLabel}>
           {blockedCount > 0 ? `Voice (${blockedCount} Blocked)` : 'Voice List'}
         </span>
@@ -1663,7 +1664,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
                 }}
                 aria-label="Close"
               >
-                ✕
+                <XIcon size={16} />
               </button>
             </div>
 
@@ -1782,7 +1783,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
                             title={isListeningMuted ? `Unmute incoming sound from ${m.player.display_name}` : `Mute incoming sound from ${m.player.display_name}`}
                             data-tour="mute-incoming"
                           >
-                            {isListeningMuted ? '🔇' : '🔊'}
+                            {isListeningMuted ? <VolumeOffIcon size={15} /> : <VolumeOnIcon size={15} />}
                           </button>
                           {videoEnabled && (
                             <button
@@ -1862,7 +1863,7 @@ export const VoiceChat: React.FC<VoiceChatProps> = ({
                             title={isListeningMuted ? `Unmute incoming sound from ${m.player.display_name}` : `Mute incoming sound from ${m.player.display_name}`}
                             data-tour="mute-incoming"
                           >
-                            {isListeningMuted ? '🔇' : '🔊'}
+                            {isListeningMuted ? <VolumeOffIcon size={15} /> : <VolumeOnIcon size={15} />}
                           </button>
                           {videoEnabled && (
                             <button

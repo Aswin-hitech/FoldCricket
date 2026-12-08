@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSocial } from '../../context/SocialContext'
 import { PRESENCE_LABELS } from '../../services/social'
+import { ArrowLeftIcon, ChatIcon, GamepadIcon, XIcon } from './Icons'
 import { PresenceBadge } from './PresenceBadge'
 import styles from './ChatDrawer.module.css'
 
@@ -105,11 +106,11 @@ export function ChatDrawer() {
         <header className={styles.header}>
           {activePeer ? (
             <button type="button" className={styles.backBtn} onClick={showInbox} title="All conversations">
-              ←
+              <ArrowLeftIcon size={16} />
             </button>
           ) : (
             <span className={styles.headerIcon} aria-hidden="true">
-              💬
+              <ChatIcon size={17} />
             </span>
           )}
           <div className={styles.headText}>
@@ -130,7 +131,7 @@ export function ChatDrawer() {
             onClick={closeInbox}
             aria-label="Close messages"
           >
-            ✕
+            <XIcon size={16} />
           </button>
         </header>
 
@@ -155,7 +156,7 @@ export function ChatDrawer() {
                     : 'They are not available to play right now.'
                 }
               >
-                🎮 Invite
+                <GamepadIcon size={14} /> Invite
               </button>
             </div>
 
@@ -233,7 +234,7 @@ export function ChatDrawer() {
 
             {threads.length === 0 ? (
               <div className={styles.emptyInbox}>
-                <span>💬</span>
+                <span><ChatIcon size={32} /></span>
                 <h3>No conversations yet</h3>
                 <p>Find a player on the Players page and send them a message.</p>
                 <Link to="/players" className="btn btn-primary" onClick={closeInbox}>

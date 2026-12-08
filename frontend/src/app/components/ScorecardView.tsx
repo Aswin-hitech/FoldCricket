@@ -1,5 +1,6 @@
 import React from 'react'
 import type { MatchScorecard, TeamScorecard } from '../../utils/scorecard'
+import { AwardIcon, ClockIcon, CricketBallIcon, CricketBatIcon, TrophyIcon } from './Icons'
 import styles from './ScorecardView.module.css'
 
 interface ScorecardViewProps {
@@ -23,7 +24,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ scorecard, myTeam 
 
       {playerOfMatch && (
         <div className={styles.momCard}>
-          <div className={styles.momTrophy}>🏅</div>
+          <div className={styles.momTrophy}><AwardIcon size={26} /></div>
           <div className={styles.momBody}>
             <div className={styles.momTop}>
               <span className={styles.momLabel}>{isComplete ? 'PLAYER OF THE MATCH' : 'PLAYER OF THE MATCH (LIVE)'}</span>
@@ -48,7 +49,7 @@ export const ScorecardView: React.FC<ScorecardViewProps> = ({ scorecard, myTeam 
 
       {winReason && (
         <div className={styles.resultNote}>
-          <span className={styles.resultIcon}>{isComplete ? '🏆' : '⏱️'}</span>
+          <span className={styles.resultIcon}>{isComplete ? <TrophyIcon size={17} /> : <ClockIcon size={17} />}</span>
           <span>{isComplete ? winReason : `Match in progress — ${winReason}`}</span>
         </div>
       )}
@@ -68,7 +69,7 @@ const TeamBlock: React.FC<{ card: TeamScorecard; myTeam?: string | null; winner:
     <section className={`${styles.teamBlock} ${isMine ? styles.myBlock : ''}`} data-team={card.team}>
       <header className={styles.teamHeader}>
         <div className={styles.teamId}>
-          <span className={styles.teamFlag}>{card.team === 'A' ? '🏏' : '⚾'}</span>
+          <span className={styles.teamFlag}>{card.team === 'A' ? <CricketBatIcon size={16} /> : <CricketBallIcon size={16} />}</span>
           <span className={styles.teamName}>{card.name}</span>
           {isWinner && <span className={styles.winnerTag}>WINNER</span>}
           {isMine && <span className={styles.mineTag}>Your team</span>}

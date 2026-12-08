@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useSocial } from '../../context/SocialContext'
 import { ChatDrawer } from './ChatDrawer'
 import { IncomingInviteModal, InviteComposer } from './PlayInviteModals'
+import { ChatIcon, SearchIcon } from './Icons'
 import styles from './SocialOverlay.module.css'
 
 const HIDE_LAUNCHER_ON = ['/room/', '/login', '/players']
@@ -23,7 +24,7 @@ export function SocialOverlay() {
       {!hideLauncher && (
         <div className={styles.launcher}>
           <Link to="/players" className={styles.launcherBtn} title="Players & presence">
-            <span aria-hidden="true">🔎</span>
+            <span aria-hidden="true" style={{ display: 'inline-flex' }}><SearchIcon size={15} /></span>
             <span className={styles.launcherLabel}>Players</span>
             {incomingCount > 0 && <span className={styles.badge}>{incomingCount}</span>}
           </Link>
@@ -33,7 +34,7 @@ export function SocialOverlay() {
             title="Messages"
             onClick={openInbox}
           >
-            <span aria-hidden="true">💬</span>
+            <span aria-hidden="true" style={{ display: 'inline-flex' }}><ChatIcon size={15} /></span>
             <span className={styles.launcherLabel}>Messages</span>
             {unreadTotal > 0 && <span className={styles.badge}>{unreadTotal > 99 ? '99+' : unreadTotal}</span>}
           </button>

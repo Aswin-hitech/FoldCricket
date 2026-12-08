@@ -18,6 +18,7 @@ import {
 import { searchSocialPlayers, type SocialPlayer, type SocialUser } from '../../services/social'
 import { AccountHeader } from '../components/AccountHeader'
 import { Footer } from '../components/Footer'
+import { ChatIcon, GamepadIcon, SearchIcon, UsersIcon, XIcon } from '../components/Icons'
 import { PresenceBadge } from '../components/PresenceBadge'
 import styles from './PlayersPage.module.css'
 
@@ -269,7 +270,7 @@ export default function PlayersPage() {
             </p>
 
             <div className={styles.searchWrap}>
-              <span className={styles.searchIcon} aria-hidden="true">🔍</span>
+              <span className={styles.searchIcon} aria-hidden="true"><SearchIcon size={16} /></span>
               <input
                 className={styles.searchInput}
                 value={query}
@@ -286,7 +287,7 @@ export default function PlayersPage() {
                   onClick={() => setQuery('')}
                   aria-label="Clear search"
                 >
-                  ✕
+                  <XIcon size={12} />
                 </button>
               )}
             </div>
@@ -359,7 +360,7 @@ export default function PlayersPage() {
 
         {visiblePlayers.length === 0 ? (
           <section className={styles.empty}>
-            <span className={styles.emptyIcon}>{searchingNow ? '🔍' : '🫂'}</span>
+            <span className={styles.emptyIcon}>{searchingNow ? <SearchIcon size={32} /> : <UsersIcon size={32} />}</span>
             <h2>
               {searchingNow
                 ? 'No players matched that search'
@@ -422,7 +423,7 @@ export default function PlayersPage() {
                       className={styles.messageBtn}
                       onClick={() => void openChat(player.user_id)}
                     >
-                      💬 Message
+                      <ChatIcon size={13} /> Message
                     </button>
                     <button
                       type="button"
@@ -435,7 +436,7 @@ export default function PlayersPage() {
                           : 'They are offline or already in a room.'
                       }
                     >
-                      🎮 Invite
+                      <GamepadIcon size={13} /> Invite
                     </button>
                   </div>
                 </article>

@@ -14,11 +14,46 @@ import { getAccountToken } from '../../services/accounts'
 import { Footer } from '../components/Footer'
 import { NetworkIndicator } from '../components/NetworkIndicator'
 import { AccountMenu } from '../components/AccountMenu'
+import {
+  CoinIcon,
+  CricketBatIcon,
+  EyeIcon,
+  LinkIcon,
+  MicIcon,
+  PlayIcon,
+  TargetIcon,
+  UserIcon,
+  UsersIcon,
+  ZapIcon,
+} from '../components/Icons'
 import { useSocket } from '../../hooks/useSocket'
 import { stopVoiceSession } from '../../services/voiceSession'
 import styles from './LandingPage.module.css'
 
 type Tab = 'create' | 'join'
+
+const HIGHLIGHTS = [
+  {
+    icon: UsersIcon,
+    title: 'Solo 1v1 & Team Squads',
+    text: 'Play head-to-head duels or full multi-player team innings with captains.',
+  },
+  {
+    icon: CricketBatIcon,
+    title: '1–10 Overs & Super Overs',
+    text: 'Configure overs and wickets on the fly, with automatic tied-match Super Overs.',
+  },
+  {
+    icon: CoinIcon,
+    title: 'Interactive 3D Coin Toss',
+    text: 'Synced heads-or-tails toss ceremony before captains elect to bat or bowl.',
+  },
+  {
+    icon: MicIcon,
+    title: 'Live Voice, Video & Chat',
+    text: 'Built-in WebRTC team voice, optional video call, and live lobby chat.',
+  },
+]
 
 export default function LandingPage() {
   const navigate = useNavigate()
@@ -45,10 +80,6 @@ export default function LandingPage() {
       setJoinCode(invitedCode.toUpperCase())
     }
   }, [invitedCode])
-
-  // Every visit starts with a clean name field: the previous session's name is
-  // never restored from cache, so each player consciously picks their name.
-  // Signed-in players still get their profile name as the starting value.
 
   // Signed-in players start with their profile name already filled in.
   useEffect(() => {
@@ -173,251 +204,321 @@ export default function LandingPage() {
 
   return (
     <div className={styles.page}>
-      {/* Top action bar with Internet Speed & Light/Dark Theme toggle */}
-      <div className={styles.topBar}>
-        <NetworkIndicator status={status} latency={pingLatency} showReconnectingBanner={false} />
-        <ThemeToggle />
-        <AccountMenu />
-      </div>
-
-      {/* Hero */}
-      <header className={styles.hero}>
-        <div className={styles.heroGlow} />
-        <div className={styles.heroContent}>
-          <div className={styles.logo}>
+      {/* Sticky Top Header */}
+      <header className={styles.topBar}>
+        <div className={styles.topBarInner}>
+          <div className={styles.brandLockup}>
             <img src="/logo.jpg" alt="FoldCricket Logo" className={styles.logoImg} />
-            <h1 className={styles.logoText}>FoldCricket</h1>
+            <div className={styles.brandText}>
+              <span className={styles.logoText}>FoldCricket</span>
+              <span className={styles.logoSub}>Matchday Arena</span>
+            </div>
           </div>
-          <p className={styles.tagline}>
-            Pick your vintage school memories here.
-          </p>
-          <div className={styles.features}>
-            {['Solo & Team Matches', '1–10 Overs Selection', 'Interactive 3D Coin Toss', 'Instant Ball-by-Ball Sync'].map(f => (
-              <span key={f} className={styles.featurePill}>✓ {f}</span>
-            ))}
+
+          <div className={styles.topActions}>
+            <NetworkIndicator status={status} latency={pingLatency} showReconnectingBanner={false} />
+            <ThemeToggle />
+            <AccountMenu />
           </div>
         </div>
       </header>
 
-      {/* Form card */}
+      {/* Main Split Showcase */}
       <main className={styles.main}>
-        <div className={styles.card}>
-          {user && (
-            <div className={styles.instant}>
-              <div className={styles.instantText}>
-                <span className={styles.instantTag}>Signed in as {user.display_name}</span>
-                <strong>⚡ Instant match</strong>
-                <p>
-                  {user.default_mode === 'TEAM' ? 'Team' : 'Solo 1v1'} · {user.default_overs ?? 2}{' '}
-                  {(user.default_overs ?? 2) === 1 ? 'over' : 'overs'} · {user.default_wickets ?? 1}{' '}
-                  {(user.default_wickets ?? 1) === 1 ? 'wicket' : 'wickets'}
-                </p>
+        <div className={styles.shell}>
+          {/* Left Editorial Pitch & Rules Showcase */}
+          <section className={styles.showcase}>
+            <div className={styles.eyebrowPill}>
+              <span className={styles.liveDot} />
+              <span>Real-time multiplayer · Server-authoritative</span>
+            </div>
+
+            <h1 className={styles.heroTitle}>
+              Vintage school hand cricket,{' '}
+              <span className={styles.heroAccent}>rebuilt for live rivalry.</span>
+            </h1>
+
+            <p className={styles.tagline}>
+              Pick your vintage school memories here. Challenge friends in synchronized 1v1 duels or
+              full squad innings with live ball-by-ball scorecards, 3D coin tosses, and team voice chat.
+            </p>
+
+            <div className={styles.featureGrid}>
+              {HIGHLIGHTS.map((item) => {
+                const Icon = item.icon
+                return (
+                  <div key={item.title} className={styles.featureItem}>
+                    <span className={styles.featureIcon}>
+                      <Icon size={17} />
+                    </span>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p>{item.text}</p>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            <div className={styles.rulesCard}>
+              <div className={styles.rulesHeader}>
+                <span className={styles.rulesBadge}>Authentic Rules</span>
+                <span className={styles.rulesNums}>Numbers 1 – 6</span>
               </div>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleInstantMatch}
-                disabled={loading}
-              >
-                {loading ? <span className={styles.spinner} /> : 'Start now'}
-              </button>
+              <p className={styles.rulesText}>
+                Both players pick a number from <strong>1 to 6</strong> each delivery. Same number
+                equals a <strong>WICKET</strong>; different numbers score the batter&apos;s pick.
+              </p>
             </div>
-          )}
-          {invitedCode && (
-            <div className={styles.invitedBanner}>
-              <span>🔗</span>
-              <span>
-                Invited to room <strong>{invitedCode.toUpperCase()}</strong>! Enter your name to play,
-                or tick “Join as spectator” to watch and chat.
-              </span>
-            </div>
-          )}
-          <div className={styles.tabs}>
-            <button
-              className={`${styles.tab} ${tab === 'create' ? styles.tabActive : ''}`}
-              onClick={() => { sound.playClick(); setTab('create') }}
-              type="button"
-            >
-              Create Room
-            </button>
-            <button
-              className={`${styles.tab} ${tab === 'join' ? styles.tabActive : ''}`}
-              onClick={() => { sound.playClick(); setTab('join') }}
-              type="button"
-            >
-              Join Room
-            </button>
-          </div>
+          </section>
 
-          <form onSubmit={handleSubmit} className={styles.form}>
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="displayName">Your Name</label>
-              <input
-                id="displayName"
-                className="input"
-                type="text"
-                placeholder="Enter your name"
-                value={displayName}
-                onChange={e => setDisplayName(e.target.value)}
-                maxLength={24}
-                autoComplete="nickname"
-                required
-              />
-            </div>
-
-            {tab === 'create' ? (
-              <>
-                <div className={styles.field}>
-                  <label className={styles.label}>Game Mode</label>
-                  <div className={styles.modeRow}>
-                    {(['SOLO', 'TEAM'] as const).map(m => (
-                      <button
-                        key={m}
-                        type="button"
-                        className={`${styles.modeBtn} ${mode === m ? styles.modeBtnActive : ''}`}
-                        onClick={() => {
-                          sound.playClick()
-                          setMode(m)
-                          if (m === 'SOLO' && wickets > 5) setWickets(1)
-                          if (m === 'TEAM' && wickets < 2) setWickets(5)
-                        }}
-                      >
-                        {m === 'SOLO' ? '👤 Solo (1v1)' : '👥 Team Match'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className={styles.field}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className={styles.label}>Match Overs</label>
-                    <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-team-a)', fontSize: '1.15rem' }}>
-                      {overs} {overs === 1 ? 'Over' : 'Overs'} ({overs * 6} Balls)
+          {/* Right Match Studio Card */}
+          <section className={styles.studioCol}>
+            <div className={styles.card}>
+              {user && (
+                <div className={styles.instant}>
+                  <div className={styles.instantText}>
+                    <span className={styles.instantTag}>
+                      <ZapIcon size={12} /> Signed in as {user.display_name}
                     </span>
+                    <strong>Instant Match</strong>
+                    <p>
+                      {user.default_mode === 'TEAM' ? 'Team' : 'Solo 1v1'} · {user.default_overs ?? 2}{' '}
+                      {(user.default_overs ?? 2) === 1 ? 'over' : 'overs'} · {user.default_wickets ?? 1}{' '}
+                      {(user.default_wickets ?? 1) === 1 ? 'wicket' : 'wickets'}
+                    </p>
                   </div>
-                  <input
-                    type="range"
-                    min="1"
-                    max="10"
-                    step="1"
-                    value={overs}
-                    onChange={e => {
-                      sound.playClick()
-                      setOvers(Number(e.target.value))
-                    }}
-                    className={styles.rangeSlider}
-                    aria-label="Match Overs Slider"
-                  />
-                  <div className={styles.quickChips}>
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(o => (
-                      <button
-                        key={o}
-                        type="button"
-                        className={`${styles.chipBtn} ${overs === o ? styles.chipBtnActive : ''}`}
-                        onClick={() => {
-                          sound.playClick()
-                          setOvers(o)
-                        }}
-                      >
-                        {o}
-                      </button>
-                    ))}
-                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleInstantMatch}
+                    disabled={loading}
+                  >
+                    {loading ? <span className={styles.spinner} /> : 'Start now'}
+                  </button>
                 </div>
-
-                {/* Wickets per team selection */}
-                <div className={styles.field}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className={styles.label}>
-                      Wickets Per Team <small style={{ textTransform: 'none', color: 'var(--color-text-muted)' }}>({mode === 'SOLO' ? 'Max 5 for Solo' : 'Max 10 for Group'})</small>
-                    </label>
-                    <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, color: 'var(--color-team-a)', fontSize: '1.15rem' }}>
-                      {wickets} {wickets === 1 ? 'Wicket' : 'Wickets'}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="1"
-                    max={mode === 'SOLO' ? 5 : 10}
-                    step="1"
-                    value={wickets}
-                    onChange={e => {
-                      sound.playClick()
-                      setWickets(Number(e.target.value))
-                    }}
-                    className={styles.rangeSlider}
-                    aria-label="Wickets Per Team Slider"
-                  />
-                  <div className={styles.quickChips}>
-                    {(mode === 'SOLO' ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).map(w => (
-                      <button
-                        key={w}
-                        type="button"
-                        className={`${styles.chipBtn} ${wickets === w ? styles.chipBtnActive : ''}`}
-                        onClick={() => {
-                          sound.playClick()
-                          setWickets(w)
-                        }}
-                      >
-                        {w}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className={styles.field}>
-                  <label className={styles.label} htmlFor="joinCode">Room Code</label>
-                  <input
-                    id="joinCode"
-                    className={`input ${styles.codeInput}`}
-                    type="text"
-                    placeholder="ABC123"
-                    value={joinCode}
-                    onChange={e => setJoinCode(e.target.value.toUpperCase())}
-                    maxLength={6}
-                    autoComplete="off"
-                  />
-                </div>
-                <label className={styles.spectatorToggle} htmlFor="joinAsSpectator">
-                  <input
-                    id="joinAsSpectator"
-                    type="checkbox"
-                    checked={joinAsSpectator}
-                    onChange={e => setJoinAsSpectator(e.target.checked)}
-                  />
-                  <span>
-                    <strong>👀 Join as spectator</strong>
-                    <small>Watch the match and chat with everyone. You can join at any time.</small>
-                  </span>
-                </label>
-              </>
-            )}
-
-            {error && <p className={styles.error}>{error}</p>}
-
-            <button
-              type="submit"
-              className="btn btn-primary"
-              style={{ width: '100%', padding: '14px' }}
-              disabled={loading}
-            >
-              {loading ? (
-                <span className={styles.spinner} />
-              ) : tab === 'create' ? (
-                '🚀 Create Room'
-              ) : joinAsSpectator ? (
-                '👀 Watch as Spectator'
-              ) : (
-                '🎯 Join Room'
               )}
-            </button>
-          </form>
-        </div>
 
-        <p className={styles.rules}>
-          <strong>Authentic Rules:</strong> Choose numbers <strong>1, 2, 3, 4, 5, or 6</strong> each delivery. If batter and bowler pick the same number, it is a <strong>WICKET !!!</strong> Otherwise, the batter scores their chosen number.
-        </p>
+              {invitedCode && (
+                <div className={styles.invitedBanner}>
+                  <LinkIcon size={16} className={styles.invitedIcon} />
+                  <span>
+                    Invited to room <strong>{invitedCode.toUpperCase()}</strong>. Enter your name to play,
+                    or join as a spectator to watch and chat.
+                  </span>
+                </div>
+              )}
+
+              <div className={styles.tabsWrap}>
+                <div className={styles.tabs} role="tablist">
+                  <button
+                    className={`${styles.tab} ${tab === 'create' ? styles.tabActive : ''}`}
+                    onClick={() => { sound.playClick(); setTab('create') }}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === 'create'}
+                  >
+                    Create Room
+                  </button>
+                  <button
+                    className={`${styles.tab} ${tab === 'join' ? styles.tabActive : ''}`}
+                    onClick={() => { sound.playClick(); setTab('join') }}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === 'join'}
+                  >
+                    Join Room
+                  </button>
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmit} className={styles.form}>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="displayName">Your Name</label>
+                  <input
+                    id="displayName"
+                    className="input"
+                    type="text"
+                    placeholder="Enter your player name"
+                    value={displayName}
+                    onChange={e => setDisplayName(e.target.value)}
+                    maxLength={24}
+                    autoComplete="nickname"
+                    required
+                  />
+                </div>
+
+                {tab === 'create' ? (
+                  <>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Game Mode</label>
+                      <div className={styles.modeRow}>
+                        {(['SOLO', 'TEAM'] as const).map(m => (
+                          <button
+                            key={m}
+                            type="button"
+                            className={`${styles.modeBtn} ${mode === m ? styles.modeBtnActive : ''}`}
+                            onClick={() => {
+                              sound.playClick()
+                              setMode(m)
+                              if (m === 'SOLO' && wickets > 5) setWickets(1)
+                              if (m === 'TEAM' && wickets < 2) setWickets(5)
+                            }}
+                          >
+                            <span className={styles.modeIcon}>
+                              {m === 'SOLO' ? <UserIcon size={16} /> : <UsersIcon size={16} />}
+                            </span>
+                            <span className={styles.modeCopy}>
+                              <strong>{m === 'SOLO' ? 'Solo 1v1' : 'Team Match'}</strong>
+                              <small>{m === 'SOLO' ? 'Head-to-head' : 'Squads & captains'}</small>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className={styles.field}>
+                      <div className={styles.sliderHead}>
+                        <label className={styles.label}>Match Overs</label>
+                        <span className={`${styles.sliderValue} tabular`}>
+                          {overs} {overs === 1 ? 'Over' : 'Overs'} · {overs * 6} Balls
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="1"
+                        max="10"
+                        step="1"
+                        value={overs}
+                        onChange={e => {
+                          sound.playClick()
+                          setOvers(Number(e.target.value))
+                        }}
+                        className={styles.rangeSlider}
+                        aria-label="Match Overs Slider"
+                      />
+                      <div className={styles.quickChips}>
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(o => (
+                          <button
+                            key={o}
+                            type="button"
+                            className={`${styles.chipBtn} ${overs === o ? styles.chipBtnActive : ''}`}
+                            onClick={() => {
+                              sound.playClick()
+                              setOvers(o)
+                            }}
+                          >
+                            {o}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className={styles.field}>
+                      <div className={styles.sliderHead}>
+                        <label className={styles.label}>
+                          Wickets Per Team{' '}
+                          <small className={styles.labelHint}>
+                            ({mode === 'SOLO' ? 'Max 5' : 'Max 10'})
+                          </small>
+                        </label>
+                        <span className={`${styles.sliderValue} tabular`}>
+                          {wickets} {wickets === 1 ? 'Wicket' : 'Wickets'}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="1"
+                        max={mode === 'SOLO' ? 5 : 10}
+                        step="1"
+                        value={wickets}
+                        onChange={e => {
+                          sound.playClick()
+                          setWickets(Number(e.target.value))
+                        }}
+                        className={styles.rangeSlider}
+                        aria-label="Wickets Per Team Slider"
+                      />
+                      <div className={styles.quickChips}>
+                        {(mode === 'SOLO' ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).map(w => (
+                          <button
+                            key={w}
+                            type="button"
+                            className={`${styles.chipBtn} ${wickets === w ? styles.chipBtnActive : ''}`}
+                            onClick={() => {
+                              sound.playClick()
+                              setWickets(w)
+                            }}
+                          >
+                            {w}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className={styles.field}>
+                      <label className={styles.label} htmlFor="joinCode">Room Code</label>
+                      <input
+                        id="joinCode"
+                        className={`input ${styles.codeInput}`}
+                        type="text"
+                        placeholder="ABC123"
+                        value={joinCode}
+                        onChange={e => setJoinCode(e.target.value.toUpperCase())}
+                        maxLength={6}
+                        autoComplete="off"
+                      />
+                    </div>
+                    <label className={styles.spectatorToggle} htmlFor="joinAsSpectator">
+                      <input
+                        id="joinAsSpectator"
+                        type="checkbox"
+                        checked={joinAsSpectator}
+                        onChange={e => setJoinAsSpectator(e.target.checked)}
+                      />
+                      <span className={styles.spectatorIcon}>
+                        <EyeIcon size={16} />
+                      </span>
+                      <span className={styles.spectatorText}>
+                        <strong>Join as spectator</strong>
+                        <small>Watch the match live and chat with everyone at any time.</small>
+                      </span>
+                    </label>
+                  </>
+                )}
+
+                {error && <p className={styles.error} role="alert">{error}</p>}
+
+                <button
+                  type="submit"
+                  className={`btn btn-primary ${styles.submitBtn}`}
+                  disabled={loading}
+                >
+                  {loading ? (
+                    <span className={styles.spinner} />
+                  ) : tab === 'create' ? (
+                    <>
+                      <PlayIcon size={15} />
+                      <span>Create Room</span>
+                    </>
+                  ) : joinAsSpectator ? (
+                    <>
+                      <EyeIcon size={15} />
+                      <span>Watch as Spectator</span>
+                    </>
+                  ) : (
+                    <>
+                      <TargetIcon size={15} />
+                      <span>Join Room</span>
+                    </>
+                  )}
+                </button>
+              </form>
+            </div>
+          </section>
+        </div>
       </main>
 
       <Footer />

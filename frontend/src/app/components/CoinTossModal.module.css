@@ -1,13 +1,13 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.82);
+  background: rgba(2, 6, 23, 0.78);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 150;
   padding: 16px;
-  animation: fadeIn 2s ease;
+  animation: fadeIn 180ms ease;
   backdrop-filter: blur(8px);
 }
 
@@ -28,11 +28,14 @@
 }
 
 .title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-display);
-  font-size: 1.6rem;
-  font-weight: 700;
+  font-size: 1.65rem;
+  font-weight: 800;
   color: var(--color-text);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
 /* 3D Coin */
@@ -75,9 +78,14 @@
   font-weight: 900;
 }
 
-.coinFace span {
-  font-size: 2.4rem;
+.coinEmblem {
+  font-family: var(--font-display);
+  font-size: 2.3rem;
+  font-weight: 800;
   line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .coinFace small {
@@ -161,7 +169,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  animation: fadeIn 2s ease;
+  animation: fadeIn 200ms ease;
 }
 
 .resultBanner {

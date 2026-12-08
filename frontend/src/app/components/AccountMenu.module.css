@@ -194,8 +194,10 @@
 
 .itemIcon {
   width: 20px;
-  text-align: center;
-  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
 }
 
 .count {

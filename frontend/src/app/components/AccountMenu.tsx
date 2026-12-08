@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useSocial } from '../../context/SocialContext'
+import { ChatIcon, LogOutIcon, SearchIcon, SlidersIcon, UserIcon, UsersIcon } from './Icons'
 import styles from './AccountMenu.module.css'
 
 export function AccountMenu() {
@@ -85,14 +86,14 @@ export function AccountMenu() {
           </div>
 
           <Link to="/profile" className={styles.item} role="menuitem" onClick={() => setOpen(false)}>
-            <span className={styles.itemIcon}>👤</span> My profile
+            <span className={styles.itemIcon}><UserIcon size={15} /></span> My profile
           </Link>
           <Link to="/players" className={styles.item} role="menuitem" onClick={() => setOpen(false)}>
-            <span className={styles.itemIcon}>🔎</span> Players
+            <span className={styles.itemIcon}><SearchIcon size={15} /></span> Players
             {pendingInvites > 0 && <span className={styles.count}>{pendingInvites}</span>}
           </Link>
           <Link to="/friends" className={styles.item} role="menuitem" onClick={() => setOpen(false)}>
-            <span className={styles.itemIcon}>🫂</span> Friends
+            <span className={styles.itemIcon}><UsersIcon size={15} /></span> Friends
             {pending > 0 && <span className={styles.count}>{pending}</span>}
           </Link>
           <button
@@ -104,11 +105,11 @@ export function AccountMenu() {
               openInbox()
             }}
           >
-            <span className={styles.itemIcon}>💬</span> Messages
+            <span className={styles.itemIcon}><ChatIcon size={15} /></span> Messages
             {unreadTotal > 0 && <span className={styles.count}>{unreadTotal}</span>}
           </button>
           <Link to="/profile#settings" className={styles.item} role="menuitem" onClick={() => setOpen(false)}>
-            <span className={styles.itemIcon}>⚙️</span> Match defaults
+            <span className={styles.itemIcon}><SlidersIcon size={15} /></span> Match defaults
           </Link>
 
           <button
@@ -118,7 +119,7 @@ export function AccountMenu() {
             onClick={handleLogout}
             disabled={busy}
           >
-            <span className={styles.itemIcon}>↩︎</span> {busy ? 'Signing out…' : 'Sign out'}
+            <span className={styles.itemIcon}><LogOutIcon size={15} /></span> {busy ? 'Signing out…' : 'Sign out'}
           </button>
         </div>
       )}

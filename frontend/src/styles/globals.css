@@ -104,17 +104,10 @@
   --color-border-subtle: rgba(148, 163, 184, 0.08);
   --color-header-bg: rgba(14, 21, 37, 0.84);
 
-  /* Page Gradients */
-  --bg-gradient-page:
-    radial-gradient(1100px 460px at 15% -8%, rgba(59, 130, 246, 0.15), transparent 65%),
-    radial-gradient(900px 420px at 88% 0%, rgba(249, 115, 22, 0.1), transparent 60%),
-    #070b14;
-  --bg-gradient-arena:
-    radial-gradient(1000px 440px at 50% -5%, rgba(30, 64, 175, 0.22), transparent 65%),
-    #070b14;
-  --bg-gradient-result:
-    radial-gradient(950px 440px at 50% 0%, rgba(16, 185, 129, 0.14), transparent 62%),
-    #070b14;
+  /* Page Gradients – Light Blue -> Dark Blue -> Black (Top-Left to Bottom-Right) */
+  --bg-gradient-page: linear-gradient(135deg, #2b6cb0 0%, #14366e 28%, #071226 64%, #000000 100%);
+  --bg-gradient-arena: linear-gradient(135deg, #2b6cb0 0%, #14366e 28%, #071226 64%, #000000 100%);
+  --bg-gradient-result: linear-gradient(135deg, #2b6cb0 0%, #14366e 28%, #071226 64%, #000000 100%);
 
   /* Teams & Accents */
   --color-team-a: #3b82f6;
@@ -169,6 +162,11 @@ body {
   overflow-x: hidden;
   transition: background-color var(--transition), color var(--transition);
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+[data-theme="dark"] body {
+  background: var(--bg-gradient-page);
+  background-attachment: fixed;
 }
 
 /* Tabular numerals for crisp scoreboards & counters */

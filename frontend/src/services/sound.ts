@@ -6,10 +6,18 @@
 class SoundEngine {
   private ctx: AudioContext | null = null
   private muted: boolean = false
+  private outAudio: HTMLAudioElement | null = null
+  private bruhAudio: HTMLAudioElement | null = null
 
   constructor() {
     if (typeof window !== 'undefined') {
       this.muted = localStorage.getItem('hcl_sound_muted') === 'true'
+      if (typeof Audio !== 'undefined') {
+        this.outAudio = new Audio(encodeURI('/audio/out sound.mp3'))
+        this.outAudio.preload = 'auto'
+        this.bruhAudio = new Audio(encodeURI('/audio/bruh sound.mp3'))
+        this.bruhAudio.preload = 'auto'
+      }
     }
   }
 
@@ -33,6 +41,10 @@ class SoundEngine {
 
   public setMuted(muted: boolean): boolean {
     this.muted = muted
+    if (muted) {
+      this.outAudio?.pause()
+      this.bruhAudio?.pause()
+    }
     if (typeof window !== 'undefined') {
       localStorage.setItem('hcl_sound_muted', String(this.muted))
       window.dispatchEvent(new CustomEvent('hcl:sound_mute_changed', { detail: { muted: this.muted } }))
@@ -105,14 +117,30 @@ class SoundEngine {
     osc.stop(now + 0.15)
   }
 
+  private playClip(clip: HTMLAudioElement | null): boolean {
+    if (!clip) return false
+    try {
+      clip.currentTime = 0
+      const p = clip.play()
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {})
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+
   // --- Out / Wicket Sound ---
   public playOut(): void {
     if (this.muted) return
+    if (this.playClip(this.outAudio)) return
+
     const ctx = this.getContext()
     if (!ctx) return
 
     const now = ctx.currentTime
-    // Low dramatic thud & descending buzzer
+    // Fallback synth if HTMLAudio is unavailable
     const osc = ctx.createOscillator()
     const gain = ctx.createGain()
     osc.type = 'sawtooth'
@@ -127,6 +155,12 @@ class SoundEngine {
 
     osc.start(now)
     osc.stop(now + 0.45)
+  }
+
+  // --- 1-Run Gap "Bruh" Sound ---
+  public playBruh(): void {
+    if (this.muted) return
+    this.playClip(this.bruhAudio)
   }
 
   // --- Sixer Fanfare Sound ---

@@ -7,7 +7,7 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: var(--color-bg);
+  background: var(--bg-gradient-page);
   color: var(--color-text);
 }
 

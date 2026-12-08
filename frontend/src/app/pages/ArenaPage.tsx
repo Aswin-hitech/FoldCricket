@@ -50,6 +50,7 @@ import {
   ZapIcon,
 } from '../components/Icons'
 import { buildMatchScorecard } from '../../utils/scorecard'
+import { pickFunnyHeatQuote, scheduleInningsQuoteSlots, type HeatQuote } from '../../utils/heatQuotes'
 import { formatPlayerWithTeam, getTeamRoleLabel } from '../../utils/teamLabels'
 import type { DeliveryReveal, MatchInfo, MemberInfo, ResolvedDelivery } from '../../services/types'
 import styles from './ArenaPage.module.css'
@@ -156,6 +157,22 @@ export default function ArenaPage() {
   const [activeMobileTab, setActiveMobileTab] = useState<'game' | 'chat' | 'teams'>('game')
   const [isVoiceListOpen, setIsVoiceListOpen] = useState(false)
   const [showScorecard, setShowScorecard] = useState(false)
+  const [heatQuote, setHeatQuote] = useState<HeatQuote | null>(null)
+  const inningsQuoteRef = useRef<{
+    key: string
+    slots: Set<number>
+    shown: number
+    ballCount: number
+    usedTemplates: Set<string>
+    lastRevealId: string | null
+  }>({
+    key: '',
+    slots: new Set(),
+    shown: 0,
+    ballCount: 0,
+    usedTemplates: new Set(),
+    lastRevealId: null,
+  })
 
   // Entry pop-up mic prompt. The voice session survives the lobby → arena
   // transition, so the nudge is pointless (and confusing) once the mic is live.
@@ -429,6 +446,34 @@ export default function ArenaPage() {
     }
   }, [matchFinished, allOutAnnouncement, navigate, roomId])
 
+  // Reset funny heat quote schedule at the start of each innings
+  useEffect(() => {
+    if (!match?.id || !match?.phase) return
+    const key = `${match.id}:${match.phase}`
+    if (inningsQuoteRef.current.key !== key) {
+      const wicketLimit =
+        match.batting_team === 'A'
+          ? (match.team_a_wicket_limit ?? match.wickets ?? 10)
+          : (match.team_b_wicket_limit ?? match.wickets ?? 10)
+      inningsQuoteRef.current = {
+        key,
+        slots: scheduleInningsQuoteSlots(match.overs || 1, wicketLimit),
+        shown: 0,
+        ballCount: 0,
+        usedTemplates: inningsQuoteRef.current.usedTemplates,
+        lastRevealId: inningsQuoteRef.current.lastRevealId,
+      }
+      setHeatQuote(null)
+    }
+  }, [match?.id, match?.phase, match?.overs, match?.wickets, match?.batting_team, match?.team_a_wicket_limit, match?.team_b_wicket_limit])
+
+  // Auto-dismiss funny heat quote banner
+  useEffect(() => {
+    if (!heatQuote) return
+    const timer = setTimeout(() => setHeatQuote(null), 4500)
+    return () => clearTimeout(timer)
+  }, [heatQuote])
+
   // Handle delivery reveal sound & vibration - 2s popup animation & 2s party popper
   useEffect(() => {
     if (lastReveal) {
@@ -441,20 +486,64 @@ export default function ArenaPage() {
       setPickSubmitted(false)
       setSelectedPick(null)
 
+      const isOneGap =
+        lastReveal.result !== 'OUT' &&
+        lastReveal.result !== 'TIMEOUT' &&
+        lastReveal.batter_pick != null &&
+        lastReveal.bowler_pick != null &&
+        Math.abs(lastReveal.batter_pick - lastReveal.bowler_pick) === 1
+
       if (lastReveal.result === 'OUT') {
         sound.playOut()
         vibration.wicket()
         setCelebrationTrigger('WICKET')
-      } else if (lastReveal.runs_scored === 6) {
-        sound.playSix()
-        vibration.six()
-        setCelebrationTrigger('SIX')
-      } else if (lastReveal.runs_scored === 4) {
-        sound.playFour()
-        vibration.four()
-        setCelebrationTrigger('FOUR')
       } else {
-        sound.playRuns(lastReveal.runs_scored)
+        if (isOneGap) {
+          sound.playBruh()
+        } else if (lastReveal.runs_scored === 6) {
+          sound.playSix()
+        } else if (lastReveal.runs_scored === 4) {
+          sound.playFour()
+        } else {
+          sound.playRuns(lastReveal.runs_scored)
+        }
+
+        if (lastReveal.runs_scored === 6) {
+          vibration.six()
+          setCelebrationTrigger('SIX')
+        } else if (lastReveal.runs_scored === 4) {
+          vibration.four()
+          setCelebrationTrigger('FOUR')
+        }
+      }
+
+      // Trigger funny heat quote randomly 3 times per innings
+      const qState = inningsQuoteRef.current
+      if (lastReveal.result !== 'TIMEOUT' && lastReveal.id !== qState.lastRevealId) {
+        qState.lastRevealId = lastReveal.id
+        qState.ballCount += 1
+        if (qState.shown < 3 && qState.slots.has(qState.ballCount)) {
+          qState.shown += 1
+          const batterName =
+            members.find(m => m.player.id === lastReveal.batter_id)?.player.display_name ||
+            members.find(m => m.player.id === match?.active_batter_id)?.player.display_name ||
+            'Batter'
+          const bowlerName =
+            members.find(m => m.player.id === lastReveal.bowler_id)?.player.display_name ||
+            members.find(m => m.player.id === match?.active_bowler_id)?.player.display_name ||
+            'Bowler'
+
+          setHeatQuote(
+            pickFunnyHeatQuote({
+              batterName,
+              bowlerName,
+              isOut: lastReveal.result === 'OUT',
+              isOneGap,
+              runsScored: lastReveal.runs_scored,
+              usedTemplates: qState.usedTemplates,
+            }),
+          )
+        }
       }
 
       // Party popper effect strictly for 2 seconds
@@ -1116,6 +1205,29 @@ export default function ArenaPage() {
           C. Main Responsive Broadcast Dashboard Grid
           ============================================================ */}
       <main className={styles.dashboardContainer}>
+        {/* Funny Innings Heat / Banter Quote */}
+        {heatQuote && (
+          <div className={styles.heatQuoteBanner} data-target={heatQuote.target} role="status" aria-live="polite">
+            <span className={styles.heatQuoteIcon}>
+              <ZapIcon size={16} />
+            </span>
+            <div className={styles.heatQuoteBody}>
+              <span className={styles.heatQuoteTag}>
+                {heatQuote.target === 'BATTER' ? 'BATTER ROAST' : 'BOWLER ROAST'}
+              </span>
+              <p className={styles.heatQuoteText}>{heatQuote.text}</p>
+            </div>
+            <button
+              type="button"
+              className={styles.heatQuoteClose}
+              onClick={() => setHeatQuote(null)}
+              aria-label="Dismiss quote"
+            >
+              <XIcon size={14} />
+            </button>
+          </div>
+        )}
+
         {/* Second Innings Authoritative Chase Status Banner */}
         {isChasing && chaseTarget > 0 && !match.winner && (
           <div className={styles.chaseStatusBanner} role="status">

@@ -616,7 +616,13 @@ def decide_toss(room: Room, player: Player, decision: str) -> Match:
 
         batting_mems = team_a if batting_team == "A" else team_b
         bowling_mems = team_b if batting_team == "A" else team_a
-        match.active_batter_id = batting_mems[0].player_id if batting_mems else None
+
+        # In SOLO mode or a 1-player team, auto-assign the lone batter/bowler;
+        # in multi-player TEAM mode, each team chooses who bats/bowls first.
+        if room.mode == GameMode.SOLO or len(batting_mems) == 1:
+            match.active_batter_id = batting_mems[0].player_id if batting_mems else None
+        else:
+            match.active_batter_id = None
 
         # In SOLO mode or 1v1, auto-assign the lone bowler so players never get stuck
         if room.mode == GameMode.SOLO or len(bowling_mems) == 1:
@@ -686,9 +692,9 @@ def confirm_first_ball_ready(room: Room, player: Player) -> tuple[Room, Optional
             return room, match, False
 
         room.status = RoomStatus.INNINGS_ACTIVE
-        # In team matches the bowling captain still has to pick a bowler; the
-        # clock starts when that selection happens (see select_bowler).
-        if match.active_bowler_id:
+        # In team matches the captains may still need to pick the opening batter
+        # and/or bowler; the clock starts only once both are selected.
+        if match.active_batter_id and match.active_bowler_id:
             match.delivery_deadline = datetime.utcnow() + timedelta(
                 seconds=get_delivery_timeout_seconds(match)
             )
@@ -707,88 +713,100 @@ def start_match(room: Room, host: Player) -> Match:
 
 
 def select_batter(room: Room, captain: Player, batter_player_id: str) -> Match:
-    match = repo.get_match_by_room(room.id)
-    if not match:
-        raise ValueError("no_active_match")
-    if room.status != RoomStatus.INNINGS_ACTIVE:
-        raise ValueError("not_in_active_innings")
+    with _match_lock:
+        room = repo.get_room(room.id) or room
+        match = repo.get_match_by_room(room.id)
+        if not match:
+            raise ValueError("no_active_match")
+        if room.status != RoomStatus.INNINGS_ACTIVE:
+            raise ValueError("not_in_active_innings")
 
-    captain_mem = repo.get_membership(room.id, captain.id)
-    if not captain_mem:
-        raise PermissionError("not_in_room")
+        captain_mem = repo.get_membership(room.id, captain.id)
+        if not captain_mem:
+            raise PermissionError("not_in_room")
 
-    # Captain must be on the batting team
-    if captain_mem.team != match.batting_team:
-        raise PermissionError("must_be_batting_team_captain")
+        # Captain must be on the batting team
+        if captain_mem.team != match.batting_team:
+            raise PermissionError("must_be_batting_team_captain")
 
-    batting_mems = [m for m in repo.get_room_members(room.id) if m.team == match.batting_team]
-    has_explicit_captain = any(m.is_captain for m in batting_mems)
-    if has_explicit_captain and not (captain_mem.is_captain or captain_mem.is_host):
-        raise PermissionError("not_captain")
+        batting_mems = [m for m in repo.get_room_members(room.id) if m.team == match.batting_team]
+        has_explicit_captain = any(m.is_captain for m in batting_mems)
+        if has_explicit_captain and not (captain_mem.is_captain or captain_mem.is_host):
+            raise PermissionError("not_captain")
 
-    batter_mem = repo.get_membership(room.id, batter_player_id)
-    if not batter_mem or batter_mem.team != match.batting_team:
-        raise ValueError("batter_not_on_batting_team")
+        batter_mem = repo.get_membership(room.id, batter_player_id)
+        if not batter_mem or batter_mem.team != match.batting_team:
+            raise ValueError("batter_not_on_batting_team")
 
-    # Ensure player has not already been dismissed in this innings
-    dismissed = (
-        getattr(match, "dismissed_batters_a", [])
-        if match.batting_team == "A"
-        else getattr(match, "dismissed_batters_b", [])
-    )
-    if batter_player_id in dismissed:
-        raise ValueError("player_already_dismissed")
+        # Ensure player has not already been dismissed in this innings
+        dismissed = (
+            getattr(match, "dismissed_batters_a", [])
+            if match.batting_team == "A"
+            else getattr(match, "dismissed_batters_b", [])
+        )
+        if batter_player_id in dismissed:
+            raise ValueError("player_already_dismissed")
 
-    # Update roles
-    members = repo.get_room_members(room.id)
-    for m in members:
-        if m.team == match.batting_team:
-            m.role = PlayerRole.BATTER if m.player_id == batter_player_id else PlayerRole.SPECTATOR
-            repo.save_membership(m)
+        # Update roles
+        members = repo.get_room_members(room.id)
+        for m in members:
+            if m.team == match.batting_team:
+                m.role = PlayerRole.BATTER if m.player_id == batter_player_id else PlayerRole.SPECTATOR
+                repo.save_membership(m)
 
-    match.active_batter_id = batter_player_id
-    # If bowler is also active, start delivery countdown!
-    if match.active_bowler_id:
-        match.delivery_deadline = datetime.utcnow() + timedelta(seconds=get_delivery_timeout_seconds(match))
-    repo.save_match(match)
-    return match
+        match.active_batter_id = batter_player_id
+        match.version += 1
+        # If bowler is also active, start delivery countdown!
+        if match.active_bowler_id:
+            match.delivery_deadline = datetime.utcnow() + timedelta(seconds=get_delivery_timeout_seconds(match))
+        else:
+            match.delivery_deadline = None
+        repo.save_match(match)
+        return match
 
 
 def select_bowler(room: Room, captain: Player, bowler_player_id: str) -> Match:
-    match = repo.get_match_by_room(room.id)
-    if not match:
-        raise ValueError("no_active_match")
-    if room.status != RoomStatus.INNINGS_ACTIVE:
-        raise ValueError("not_in_active_innings")
+    with _match_lock:
+        room = repo.get_room(room.id) or room
+        match = repo.get_match_by_room(room.id)
+        if not match:
+            raise ValueError("no_active_match")
+        if room.status != RoomStatus.INNINGS_ACTIVE:
+            raise ValueError("not_in_active_innings")
 
-    captain_mem = repo.get_membership(room.id, captain.id)
-    if not captain_mem:
-        raise PermissionError("not_in_room")
+        captain_mem = repo.get_membership(room.id, captain.id)
+        if not captain_mem:
+            raise PermissionError("not_in_room")
 
-    # Captain must be on the bowling team
-    if captain_mem.team != match.bowling_team:
-        raise PermissionError("wrong_team")
+        # Captain must be on the bowling team
+        if captain_mem.team != match.bowling_team:
+            raise PermissionError("wrong_team")
 
-    bowling_mems = [m for m in repo.get_room_members(room.id) if m.team == match.bowling_team]
-    has_explicit_captain = any(m.is_captain for m in bowling_mems)
-    if has_explicit_captain and not (captain_mem.is_captain or captain_mem.is_host):
-        raise PermissionError("not_captain")
+        bowling_mems = [m for m in repo.get_room_members(room.id) if m.team == match.bowling_team]
+        has_explicit_captain = any(m.is_captain for m in bowling_mems)
+        if has_explicit_captain and not (captain_mem.is_captain or captain_mem.is_host):
+            raise PermissionError("not_captain")
 
-    bowler_mem = repo.get_membership(room.id, bowler_player_id)
-    if not bowler_mem or bowler_mem.team != match.bowling_team:
-        raise ValueError("bowler_not_on_bowling_team")
+        bowler_mem = repo.get_membership(room.id, bowler_player_id)
+        if not bowler_mem or bowler_mem.team != match.bowling_team:
+            raise ValueError("bowler_not_on_bowling_team")
 
-    # Update roles
-    members = repo.get_room_members(room.id)
-    for m in members:
-        if m.team == match.bowling_team:
-            m.role = PlayerRole.BOWLER if m.player_id == bowler_player_id else PlayerRole.SPECTATOR
-            repo.save_membership(m)
+        # Update roles
+        members = repo.get_room_members(room.id)
+        for m in members:
+            if m.team == match.bowling_team:
+                m.role = PlayerRole.BOWLER if m.player_id == bowler_player_id else PlayerRole.SPECTATOR
+                repo.save_membership(m)
 
-    match.active_bowler_id = bowler_player_id
-    match.delivery_deadline = datetime.utcnow() + timedelta(seconds=get_delivery_timeout_seconds(match))
-    repo.save_match(match)
-    return match
+        match.active_bowler_id = bowler_player_id
+        match.version += 1
+        # Start delivery countdown only if batter is also active
+        if match.active_batter_id:
+            match.delivery_deadline = datetime.utcnow() + timedelta(seconds=get_delivery_timeout_seconds(match))
+        else:
+            match.delivery_deadline = None
+        repo.save_match(match)
+        return match
 
 
 def _advance_gameplay_state(room: Room, match: Match, outcome) -> tuple[Match, Delivery]:
@@ -916,14 +934,14 @@ def _advance_gameplay_state(room: Room, match: Match, outcome) -> tuple[Match, D
         bowling_mems = team_b if match.batting_team == "A" else team_a
         if room.mode == GameMode.SOLO or len(bowling_mems) == 1:
             match.active_bowler_id = bowling_mems[0].player_id if bowling_mems else None
-            match.delivery_deadline = datetime.utcnow() + timedelta(seconds=get_delivery_timeout_seconds(match))
         else:
             # Captain needs to choose new bowler for next over
             match.active_bowler_id = None
-            match.delivery_deadline = None
-    else:
-        # Continuing over with same bowler
+
+    if match.active_batter_id and match.active_bowler_id:
         match.delivery_deadline = datetime.utcnow() + timedelta(seconds=get_delivery_timeout_seconds(match))
+    else:
+        match.delivery_deadline = None
 
     # Sync player roles
     for m in members:
@@ -970,13 +988,19 @@ def start_second_innings(room_id: str | Any) -> tuple[Room, Match]:
         batting_mems = team_a if match.batting_team == "A" else team_b
         bowling_mems = team_b if match.batting_team == "A" else team_a
 
-        match.active_batter_id = batting_mems[0].player_id if batting_mems else None
+        if room.mode == GameMode.SOLO or len(batting_mems) == 1:
+            match.active_batter_id = batting_mems[0].player_id if batting_mems else None
+        else:
+            match.active_batter_id = None
 
         if room.mode == GameMode.SOLO or len(bowling_mems) == 1:
             match.active_bowler_id = bowling_mems[0].player_id if bowling_mems else None
-            match.delivery_deadline = datetime.utcnow() + timedelta(seconds=get_delivery_timeout_seconds(match))
         else:
             match.active_bowler_id = None
+
+        if match.active_batter_id and match.active_bowler_id:
+            match.delivery_deadline = datetime.utcnow() + timedelta(seconds=get_delivery_timeout_seconds(match))
+        else:
             match.delivery_deadline = None
 
         for m in members:

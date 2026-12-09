@@ -183,6 +183,7 @@ export interface LifetimeStats {
   highest_total: HighestTotal | null
   biggest_win: MarginRecord | null
   closest_game: MarginRecord | null
+  closest_games?: MarginRecord[]
   recent_completed: CompletedGame[]
 }
 

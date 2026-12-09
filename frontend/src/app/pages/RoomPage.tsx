@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useSocket } from '../../hooks/useSocket'
 import { useNetworkQuality } from '../../hooks/useNetworkQuality'
+import { getStoredSessionToken } from '../../services/socket'
 import { ThemeToggle } from '../../context/ThemeContext'
 import { CoinTossModal } from '../components/CoinTossModal'
 import { Footer } from '../components/Footer'
@@ -42,11 +43,12 @@ import styles from './RoomPage.module.css'
 export default function RoomPage() {
   const { roomId } = useParams<{ roomId: string }>()
   const navigate = useNavigate()
-  const sessionToken = localStorage.getItem('hcl_session') || undefined
+  const sessionToken = getStoredSessionToken() || undefined
 
   const {
     status,
     snapshot,
+    roomError,
     chatMessages,
     pingLatency,
     voiceStates,
@@ -190,12 +192,12 @@ export default function RoomPage() {
     setTourVoiceListOpen(false)
   }, [])
 
-  // Instant room synchronization on mount & connection
+  // Instant room synchronization on mount & when connection recovers
   useEffect(() => {
-    if (roomId) {
+    if (roomId && (status === 'connected' || !snapshot)) {
       syncRoom(roomId)
     }
-  }, [roomId, syncRoom, status])
+  }, [roomId, syncRoom, status, snapshot])
 
   // Sync settings when room snapshot updates
   useEffect(() => {
@@ -364,12 +366,41 @@ export default function RoomPage() {
     setChatInput('')
   }
 
-  // Smooth synced loading screen with retry fallback
-  if (status === 'connecting' && !snapshot) {
+  // Smooth synced loading / reconnecting screen with recovery fallback
+  if (!snapshot) {
+    const isTerminalRoomError =
+      roomError === 'room_not_found' ||
+      roomError === 'not_in_room' ||
+      roomError === 'not_authenticated'
+    if (isTerminalRoomError) {
+      return (
+        <div className={styles.centered}>
+          <p style={{ fontWeight: 700, fontSize: '1.05rem' }}>
+            {roomError === 'room_not_found'
+              ? 'This room no longer exists.'
+              : roomError === 'not_in_room'
+              ? 'You are not a member of this room.'
+              : 'Session expired. Rejoin with the room link or code.'}
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ marginTop: '8px' }}
+            onClick={() => navigate('/', { replace: true })}
+          >
+            Back to Home
+          </button>
+        </div>
+      )
+    }
     return (
       <div className={styles.centered}>
         <div className={styles.loader} />
-        <p>Connecting to game room…</p>
+        <p>
+          {status === 'disconnected' || status === 'error'
+            ? 'Connection interrupted — reconnecting to your room…'
+            : 'Connecting to game room…'}
+        </p>
         <button
           type="button"
           className="btn btn-secondary"

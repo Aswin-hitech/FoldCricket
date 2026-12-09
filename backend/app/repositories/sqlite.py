@@ -1047,19 +1047,10 @@ def save_membership(m: Membership) -> Membership:
 
 def get_membership(room_id: str, player_id: str) -> Optional[Membership]:
     with _lock:
-        lst = _memberships_cache.get(room_id)
-        if lst is not None:
-            for m in lst:
-                if m.player_id == player_id:
-                    return m
-        with _get_connection() as conn:
-            row = conn.execute(
-                "SELECT * FROM memberships WHERE room_id = ? AND player_id = ?",
-                (room_id, player_id),
-            ).fetchone()
-            if not row:
-                return None
-            return _row_to_membership(row)
+        for m in get_room_members(room_id):
+            if m.player_id == player_id:
+                return m
+        return None
 
 
 def get_room_members(room_id: str) -> List[Membership]:
@@ -1078,19 +1069,17 @@ def get_room_members(room_id: str) -> List[Membership]:
 
 def get_memberships_for_player(player_id: str) -> List[Membership]:
     with _lock:
-        res = []
-        for lst in _memberships_cache.values():
-            for m in lst:
-                if m.player_id == player_id:
-                    res.append(m)
-        if res:
-            return res
         with _get_connection() as conn:
             rows = conn.execute(
-                "SELECT * FROM memberships WHERE player_id = ? ORDER BY joined_at ASC",
+                "SELECT DISTINCT room_id FROM memberships WHERE player_id = ? ORDER BY joined_at ASC",
                 (player_id,),
             ).fetchall()
-            return [_row_to_membership(r) for r in rows]
+        res: List[Membership] = []
+        for r in rows:
+            m = get_membership(r["room_id"], player_id)
+            if m:
+                res.append(m)
+        return res
 
 
 def remove_membership(room_id: str, player_id: str) -> None:
@@ -1509,26 +1498,43 @@ def delete_voice_permission(room_id: str, p1: str, p2: str) -> None:
         )
 
 
-def purge_stale_data(max_age_seconds: int = 3600) -> int:
+def purge_stale_data(max_age_seconds: int = 3600, skip_active_rooms: bool = False) -> int:
     """
     Purges any rooms, matches, deliveries, voice permissions, and inactive players older than max_age_seconds (1 hour).
-    Ensures zero residual activity remains after 1 hour.
+    When ``skip_active_rooms`` is True, rooms with any currently connected member stay alive.
     """
     cutoff = datetime.utcnow() - timedelta(seconds=max_age_seconds)
     cutoff_iso = cutoff.isoformat()
     with _lock, _get_connection() as conn:
-        rows = conn.execute("SELECT id FROM rooms WHERE created_at < ?;", (cutoff_iso,)).fetchall()
+        if skip_active_rooms:
+            rows = conn.execute(
+                """
+                SELECT r.id FROM rooms r
+                WHERE r.created_at < ?
+                  AND NOT EXISTS (
+                      SELECT 1 FROM memberships m
+                      JOIN players p ON p.id = m.player_id
+                      WHERE m.room_id = r.id AND p.connection_state = 'CONNECTED'
+                  );
+                """,
+                (cutoff_iso,),
+            ).fetchall()
+        else:
+            rows = conn.execute("SELECT id FROM rooms WHERE created_at < ?;", (cutoff_iso,)).fetchall()
         stale_room_ids = [r["id"] for r in rows]
 
         if stale_room_ids:
             placeholders = ",".join("?" * len(stale_room_ids))
             # Refresh the lifetime snapshot (delivery counts included) while the
             # rows still exist, then let the purge below remove the live data.
+            stale_match_ids = []
             for row in conn.execute(
                 f"SELECT * FROM matches WHERE room_id IN ({placeholders})",
                 stale_room_ids,
             ).fetchall():
-                _upsert_match_history(conn, _row_to_match(row))
+                m_obj = _row_to_match(row)
+                stale_match_ids.append(m_obj.id)
+                _upsert_match_history(conn, m_obj)
             conn.execute(f"DELETE FROM voice_permissions WHERE room_id IN ({placeholders});", stale_room_ids)
             conn.execute(f"DELETE FROM deliveries WHERE match_id IN (SELECT id FROM matches WHERE room_id IN ({placeholders}));", stale_room_ids)
             conn.execute(f"DELETE FROM matches WHERE room_id IN ({placeholders});", stale_room_ids)
@@ -1538,12 +1544,17 @@ def purge_stale_data(max_age_seconds: int = 3600) -> int:
             for rid in stale_room_ids:
                 _rooms_cache.pop(rid, None)
                 _memberships_cache.pop(rid, None)
-                _matches_cache.pop(rid, None)
+            for mid in stale_match_ids:
+                _matches_cache.pop(mid, None)
+                _deliveries_cache.pop(mid, None)
 
         # Purge players older than cutoff with no remaining room memberships
         conn.execute("DELETE FROM players WHERE created_at < ? AND id NOT IN (SELECT player_id FROM memberships);", (cutoff_iso,))
-        for pid, p in list(_players_cache.items()):
-            if p.created_at < cutoff:
+        remaining_ids = {
+            r["id"] for r in conn.execute("SELECT id FROM players").fetchall()
+        }
+        for pid in list(_players_cache.keys()):
+            if pid not in remaining_ids:
                 _players_cache.pop(pid, None)
 
         return len(stale_room_ids)

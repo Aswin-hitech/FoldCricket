@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import type { DeliveryReveal } from '../../services/types'
+import type { HeatQuote } from '../../utils/heatQuotes'
 import { AlertIcon, ClockIcon, CricketBatIcon, TargetIcon, ZapIcon } from './Icons'
 import styles from './PitchAnimation.module.css'
 
@@ -11,6 +12,7 @@ interface BallOutcome {
 
 interface PitchAnimationProps {
   reveal: DeliveryReveal | null
+  heatQuote?: HeatQuote | null
   countdown: number | null
   hasBowler: boolean
   isBatterSubmitted: boolean
@@ -32,6 +34,7 @@ interface PitchAnimationProps {
  */
 export const PitchAnimation: React.FC<PitchAnimationProps> = ({
   reveal,
+  heatQuote = null,
   countdown,
   isBatterSubmitted,
   isBowlerSubmitted,
@@ -295,6 +298,25 @@ export const PitchAnimation: React.FC<PitchAnimationProps> = ({
                 ? 'No pick in time — ball is re-bowled'
                 : `Batter chose ${reveal.batter_pick} vs Bowler ${reveal.bowler_pick}`}
             </div>
+          </div>
+        )}
+
+        {/* Funny Heat Quote Popup — same pop-in/out animation as wickets & boundaries */}
+        {!reveal && heatQuote && (
+          <div
+            key={heatQuote.id}
+            className={`${styles.deliveryResultPopup} ${styles.popupHeatQuote}`}
+            data-target={heatQuote.target}
+            role="status"
+            aria-live="polite"
+          >
+            <span className={styles.popupBadgeIcon}>
+              <ZapIcon size={22} />
+            </span>
+            <div className={styles.popupHeatTag}>
+              {heatQuote.target === 'BATTER' ? 'BATTER ROAST' : 'BOWLER ROAST'}
+            </div>
+            <div className={styles.popupHeatText}>{heatQuote.text}</div>
           </div>
         )}
 

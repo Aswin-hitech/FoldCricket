@@ -195,3 +195,75 @@ def test_disconnect_during_toss_keeps_the_toss_alive():
             c.disconnect()
         except Exception:
             pass
+
+
+def test_lobby_refresh_keeps_membership_and_updates_peers():
+    app = create_app()
+    app.config["TESTING"] = True
+
+    client_a = socketio.test_client(app)
+    client_b = socketio.test_client(app)
+    reg_a = _register(client_a, "LobbyHost")
+    reg_b = _register(client_b, "LobbyGuest")
+
+    client_a.emit(
+        "room:create",
+        {"mode": "SOLO", "overs": 1, "wickets": 1, "session_token": reg_a["session_token"]},
+    )
+    created = next(e for e in client_a.get_received() if e["name"] == "room:created")["args"][0]
+    room_id = created["room_id"]
+    client_b.emit("room:join", {"join_code": created["join_code"], "session_token": reg_b["session_token"]})
+    time.sleep(0.1)
+    client_a.get_received()
+    client_b.get_received()
+
+    # Guest refreshes (disconnects old socket, connects new socket and syncs room)
+    client_b.disconnect()
+    time.sleep(0.1)
+    assert repo.get_room(room_id).status == RoomStatus.LOBBY_READY
+    assert repo.get_membership(room_id, reg_b["player_id"]) is not None
+
+    returning = socketio.test_client(app)
+    returning.emit("player:restore", {"session_token": reg_b["session_token"]})
+    returning.emit("room:sync", {"room_id": room_id, "session_token": reg_b["session_token"]})
+    time.sleep(0.2)
+
+    snaps_b = [e["args"][0] for e in returning.get_received() if e["name"] == "room:snapshot"]
+    assert snaps_b and snaps_b[-1]["room"]["id"] == room_id
+    assert any(
+        m["player"]["id"] == reg_b["player_id"] and m["player"]["connection_state"] == "CONNECTED"
+        for m in snaps_b[-1]["members"]
+    )
+
+    snaps_a = [e["args"][0] for e in client_a.get_received() if e["name"] == "room:snapshot"]
+    assert snaps_a and any(
+        m["player"]["id"] == reg_b["player_id"] and m["player"]["connection_state"] == "CONNECTED"
+        for m in snaps_a[-1]["members"]
+    )
+
+    returning.disconnect()
+    client_a.disconnect()
+
+
+def test_purge_stale_data_skips_active_rooms_when_requested():
+    from datetime import datetime, timedelta
+    from app.domain.models import ConnectionState, Player
+    from app.services import room_service
+
+    p = Player(
+        id="active_p",
+        display_name="Active",
+        session_token="active_tok",
+        connection_state=ConnectionState.CONNECTED,
+        created_at=datetime.utcnow() - timedelta(seconds=4000),
+    )
+    repo.save_player(p)
+    room, _ = room_service.create_room(p, "SOLO", 1, wickets=1)
+    room.created_at = datetime.utcnow() - timedelta(seconds=4000)
+    repo.save_room(room)
+
+    # Background cleanup passes skip_active_rooms=True so live rooms stay intact
+    purged = repo.purge_stale_data(max_age_seconds=3600, skip_active_rooms=True)
+    assert purged == 0
+    assert repo.get_room(room.id) is not None
+    assert repo.get_membership(room.id, p.id) is not None

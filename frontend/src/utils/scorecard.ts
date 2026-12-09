@@ -195,6 +195,7 @@ function pickPlayerOfMatch(
       const sixes = batting.filter(d => d.runs_scored === 6).length
       const wickets = bowling.filter(d => d.result === 'OUT').length
       const runsConceded = bowling.reduce((sum, d) => sum + (d.runs_scored || 0), 0)
+      const ballsBowled = bowling.length
 
       // Runs and wickets decide it, with boundaries as the tie-breaker.
       const impact = runs + wickets * 20 + fours + sixes * 2
@@ -206,26 +207,28 @@ function pickPlayerOfMatch(
         sixes,
         wickets,
         runsConceded,
+        ballsBowled,
         impact,
       }
     })
-    .filter(c => c.balls > 0 || c.wickets > 0)
+    .filter(c => c.balls > 0 || c.wickets > 0 || c.ballsBowled > 0)
 
   if (candidates.length === 0) return null
 
+  // Man of the Match must come from the winning team whenever there is a winner.
   const winnerTeam = match.winner === 'A' || match.winner === 'B' ? match.winner : null
-  candidates.sort((a, b) => {
+  const pool = winnerTeam
+    ? candidates.filter(c => c.member.team === winnerTeam)
+    : candidates
+  const ranked = pool.length > 0 ? pool : candidates
+
+  ranked.sort((a, b) => {
     if (b.impact !== a.impact) return b.impact - a.impact
-    if (winnerTeam) {
-      const aWinner = a.member.team === winnerTeam ? 1 : 0
-      const bWinner = b.member.team === winnerTeam ? 1 : 0
-      if (bWinner !== aWinner) return bWinner - aWinner
-    }
     if (b.sixes !== a.sixes) return b.sixes - a.sixes
     return a.balls - b.balls
   })
 
-  const best = candidates[0]
+  const best = ranked[0]
   const teamName =
     best.member.team === 'A' ? teamA.name : teamB.name
 

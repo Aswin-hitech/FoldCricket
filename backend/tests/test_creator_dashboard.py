@@ -179,8 +179,53 @@ def test_insights_aggregate_players_matches_and_deliveries():
     assert lifetime["highest_total"]["total"] == 12
     assert lifetime["biggest_win"]["margin"] == 2
     assert lifetime["closest_game"]["margin"] == 2
+    assert len(lifetime["closest_games"]) == 1
+    assert lifetime["closest_games"][0]["margin"] == 2
     assert lifetime["recent_completed"][0]["join_code"]
     assert data["community"]["accounts"] == 0
+
+
+def test_closest_victories_lists_last_5_wins_only_through_runs():
+    host, _ = room_service.create_or_restore_player("RunsHost", None)
+    guest, _ = room_service.create_or_restore_player("RunsGuest", None)
+    room, _ = room_service.create_room(host, "SOLO", 2, wickets=1)
+
+    now = datetime.utcnow()
+    cases = [
+        # (match_id, a_runs, b_runs, winner, summary)
+        ("w-wickets", 10, 11, "B", "Guest won by 1 wicket"),
+        ("w-forfeit", 4, 5, "B", "Guest wins by forfeit (opponent disconnected)"),
+        ("r-1a", 12, 11, "A", "Host won by 1 run"),
+        ("r-1b", 15, 14, "A", "Host won by 1 run"),
+        ("r-2", 14, 12, "A", "Host won by 2 runs"),
+        ("r-3", 10, 13, "B", "Guest won by 3 runs"),
+        ("r-4", 18, 14, "A", "Host won by 4 runs"),
+        ("r-6", 20, 14, "A", "Host won by 6 runs"),
+    ]
+    for idx, (mid, ar, br, winner, summary) in enumerate(cases):
+        m = Match(
+            id=mid,
+            room_id=room.id,
+            overs=2,
+            wickets=1,
+            team_a_name="Host Team",
+            team_b_name="Guest Team",
+            team_a_runs=ar,
+            team_b_runs=br,
+            winner=winner,
+            result_summary=summary,
+            created_at=now - timedelta(minutes=20 - idx),
+        )
+        repo.save_match(m)
+
+    lifetime = get_creator_insights(7)["lifetime"]
+    closest = lifetime["closest_games"]
+    assert len(closest) == 5
+    margins = [c["margin"] for c in closest]
+    assert margins == [1, 1, 2, 3, 4]
+    # Wicket and forfeit wins must never appear even with 1-run score difference
+    assert all(c["winner_name"] in ("Host Team", "Guest Team") for c in closest)
+    assert lifetime["closest_game"]["margin"] == 1
 
 
 def test_lifetime_stats_survive_the_hourly_purge():

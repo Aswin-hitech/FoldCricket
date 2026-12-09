@@ -299,9 +299,27 @@ def _lifetime_stats(conn) -> dict:
     biggest_win = conn.execute(
         margin_sql + " ORDER BY margin DESC, played_at DESC LIMIT 1"
     ).fetchone()
-    closest_game = conn.execute(
-        margin_sql + " AND ABS(team_a_runs - team_b_runs) > 0 ORDER BY margin ASC, played_at DESC LIMIT 1"
-    ).fetchone()
+    # Closest victories: strictly matches won through runs (exclude wins by
+    # wickets and forfeit wins), ordered by smallest run margin then most recent.
+    closest_runs_filter = """
+        AND ABS(team_a_runs - team_b_runs) > 0
+        AND (
+            (winner = 'A' AND team_a_runs > team_b_runs)
+            OR (winner = 'B' AND team_b_runs > team_a_runs)
+        )
+        AND (
+            LOWER(COALESCE(result_summary, '')) LIKE '% run%'
+            OR (
+                COALESCE(TRIM(result_summary), '') = ''
+                AND LOWER(COALESCE(result_summary, '')) NOT LIKE '%wicket%'
+                AND LOWER(COALESCE(result_summary, '')) NOT LIKE '%forfeit%'
+            )
+        )
+    """
+    closest_games = conn.execute(
+        margin_sql + closest_runs_filter + " ORDER BY margin ASC, played_at DESC LIMIT 5"
+    ).fetchall()
+    closest_game = closest_games[0] if closest_games else None
 
     recent_rows = conn.execute(
         """
@@ -335,6 +353,7 @@ def _lifetime_stats(conn) -> dict:
         "highest_total": _score_record(highest_total),
         "biggest_win": _score_record(biggest_win),
         "closest_game": _score_record(closest_game),
+        "closest_games": [_score_record(row) for row in closest_games],
         "recent_completed": [
             {
                 "id": row["match_id"],

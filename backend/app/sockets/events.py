@@ -120,7 +120,13 @@ def _ensure_delivery_timer(room_id: str) -> None:
     if not room or room.status != RoomStatus.INNINGS_ACTIVE:
         return
     match = repo.get_match_by_room(room_id)
-    if not match or match.winner or not match.delivery_deadline or not match.active_bowler_id:
+    if (
+        not match
+        or match.winner
+        or not match.delivery_deadline
+        or not match.active_batter_id
+        or not match.active_bowler_id
+    ):
         return
     _schedule_delivery_timer(room_id, match.id)
 
@@ -261,7 +267,12 @@ def _emit_delivery_resolution(room_id: str, match, delivery) -> None:
             room=room_id,
         )
         _schedule_innings_break_timer(room_id, match.id, max(0.1, break_delay))
-    elif room and room.status == RoomStatus.INNINGS_ACTIVE and match.active_bowler_id:
+    elif (
+        room
+        and room.status == RoomStatus.INNINGS_ACTIVE
+        and match.active_batter_id
+        and match.active_bowler_id
+    ):
         _schedule_delivery_timer(room_id, match.id)
 
 
@@ -277,7 +288,7 @@ def _ensure_cleanup_daemon_running():
         while True:
             time.sleep(600)  # Every 10 minutes
             try:
-                repo.purge_stale_data(max_age_seconds=3600)
+                repo.purge_stale_data(max_age_seconds=3600, skip_active_rooms=True)
             except Exception as e:
                 logger.debug("Background stale data purge error: %s", e)
 
@@ -342,10 +353,13 @@ def _attach_player_to_socket(player) -> None:
     through here, so a signed-in client that re-registers on reconnect rejoins
     and resumes exactly like a guest that restores.
     """
+    was_disconnected = player.connection_state != ConnectionState.CONNECTED
+    prev_socket_id = player.socket_id
     repo.update_player_socket(player.id, request.sid)
     player.connection_state = ConnectionState.CONNECTED
     repo.save_player(player)
 
+    socket_changed = prev_socket_id is not None and prev_socket_id != request.sid
     # Rejoin live rooms only. Completed rooms keep the player's membership
     # forever; joining them would replay old match events into whatever page
     # is open and let a stale room unpause itself.
@@ -354,7 +368,11 @@ def _attach_player_to_socket(player) -> None:
         if not mem_room or mem_room.status == RoomStatus.MATCH_COMPLETE:
             continue
         join_room(mem.room_id)
-        _handle_player_reconnected(mem.room_id, player.id)
+        _handle_player_reconnected(
+            mem.room_id,
+            player.id,
+            notify_others=was_disconnected or socket_changed,
+        )
 
 
 def _recover_account_player(account, room_id: str | None = None, allow_takeover: bool = False):
@@ -386,7 +404,9 @@ def _cancel_delivery_timer(room_id: str) -> None:
         timer.cancel()
 
 
-def _handle_player_reconnected(room_id: str, player_id: str) -> None:
+def _handle_player_reconnected(
+    room_id: str, player_id: str, notify_others: bool = True
+) -> None:
     """Clear grace timer and unpause match if all players reconnected."""
     key = f"{room_id}:{player_id}"
     timer = _grace_timers.pop(key, None)
@@ -401,7 +421,8 @@ def _handle_player_reconnected(room_id: str, player_id: str) -> None:
     if mem and mem.is_spectator:
         # A returning spectator never resumes, pauses or gates the match; just
         # let the room see them connected again.
-        _broadcast_snapshot(room_id)
+        if notify_others:
+            _broadcast_snapshot(room_id)
         return
 
     if room.status == RoomStatus.PAUSED:
@@ -417,7 +438,13 @@ def _handle_player_reconnected(room_id: str, player_id: str) -> None:
             room.status = RoomStatus.TOSS if in_toss else RoomStatus.INNINGS_ACTIVE
             repo.save_room(room)
             match = repo.get_match_by_room(room_id)
-            if match and match.active_bowler_id and not match.winner and not in_toss:
+            if (
+                match
+                and match.active_batter_id
+                and match.active_bowler_id
+                and not match.winner
+                and not in_toss
+            ):
                 match.delivery_deadline = datetime.utcnow() + timedelta(
                     seconds=room_service.get_delivery_timeout_seconds(match)
                 )
@@ -450,15 +477,21 @@ def _handle_player_reconnected(room_id: str, player_id: str) -> None:
                     _ok({"match_id": match.id, "message": "Let's play!"}),
                     room=room_id,
                 )
-                if match.active_bowler_id:
+                if match.active_batter_id and match.active_bowler_id:
                     _schedule_delivery_timer(room_id, match.id)
                 # Let the room see the gate lift; otherwise the other clients
                 # keep rendering the first-ball gate that no longer applies.
                 _broadcast_snapshot(room_id)
-            else:
+            elif notify_others:
                 # Back, but still has to confirm readiness: refresh the gate so
                 # the others stop seeing them as disconnected.
                 _broadcast_snapshot(room_id)
+        elif notify_others:
+            _broadcast_snapshot(room_id)
+    elif notify_others:
+        # Lobby, toss, active innings, or innings break: broadcast so peers see
+        # the reconnected player's live connection state immediately.
+        _broadcast_snapshot(room_id)
 
 
 @socketio.on("disconnect")
@@ -1065,7 +1098,7 @@ def on_first_ball_ready(data):
             _ok({"match_id": match.id, "message": "Let's play!"}),
             room=room_id,
         )
-        if match.active_bowler_id:
+        if match.active_batter_id and match.active_bowler_id:
             _schedule_delivery_timer(room_id, match.id)
     _broadcast_snapshot(room_id)
 
@@ -1088,7 +1121,8 @@ def on_bowler_select(data):
         return emit("bowler:selected", _err(str(e)))
 
     emit("bowler:selected", _ok(), room=room_id)
-    _schedule_delivery_timer(room_id, match.id)
+    if match.active_batter_id and match.active_bowler_id:
+        _schedule_delivery_timer(room_id, match.id)
     _broadcast_snapshot(room_id)
 
 
@@ -1110,7 +1144,7 @@ def on_select_batter(data):
         return emit("batter:selected", _err(str(e)))
 
     emit("batter:selected", _ok(), room=room_id)
-    if match.active_bowler_id:
+    if match.active_batter_id and match.active_bowler_id:
         _schedule_delivery_timer(room_id, match.id)
     _broadcast_snapshot(room_id)
 
@@ -1697,7 +1731,7 @@ def _schedule_innings_break_timer(room_id: str, match_id: str, delay_seconds: fl
                     room=room_id,
                 )
                 _broadcast_snapshot(room_id)
-                if match.active_bowler_id:
+                if match.active_batter_id and match.active_bowler_id:
                     _schedule_delivery_timer(room_id, match.id)
         except Exception as e:
             logger.exception("Error transitioning after innings break: %s", e)
@@ -1823,7 +1857,7 @@ def on_match_resume(data):
     repo.save_room(room)
 
     match = repo.get_match_by_room(room_id)
-    if match and match.active_bowler_id and not match.winner:
+    if match and match.active_batter_id and match.active_bowler_id and not match.winner:
         match.delivery_deadline = datetime.utcnow() + timedelta(seconds=room_service.get_delivery_timeout_seconds(match))
         repo.save_match(match)
         _schedule_delivery_timer(room_id, match.id)

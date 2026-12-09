@@ -12,9 +12,58 @@ const BACKEND_URL = rawBackend.trim().replace(/\/+$/, '')
 let socket: Socket | null = null
 let lifecycleWake: (() => void) | null = null
 
-function getStoredToken(): string {
+export function getStoredSessionToken(): string {
   if (typeof window === 'undefined') return ''
-  return localStorage.getItem('hcl_session') || sessionStorage.getItem('hcl_session_token') || ''
+  try {
+    return localStorage.getItem('hcl_session') || sessionStorage.getItem('hcl_session_token') || ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveActiveRoom(roomId: string, joinCode?: string): void {
+  if (typeof window === 'undefined' || !roomId) return
+  try {
+    localStorage.setItem('hcl_active_room_id', roomId)
+    sessionStorage.setItem('hcl_active_room_id', roomId)
+    if (joinCode) {
+      const clean = joinCode.trim().toUpperCase()
+      localStorage.setItem('hcl_active_room_code', clean)
+      sessionStorage.setItem('hcl_active_room_code', clean)
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getActiveRoom(): { roomId: string; joinCode: string } | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const roomId =
+      localStorage.getItem('hcl_active_room_id') || sessionStorage.getItem('hcl_active_room_id') || ''
+    if (!roomId) return null
+    const joinCode =
+      localStorage.getItem('hcl_active_room_code') || sessionStorage.getItem('hcl_active_room_code') || ''
+    return { roomId, joinCode }
+  } catch {
+    return null
+  }
+}
+
+export function clearActiveRoom(): void {
+  if (typeof window === 'undefined') return
+  try {
+    localStorage.removeItem('hcl_active_room_id')
+    localStorage.removeItem('hcl_active_room_code')
+    sessionStorage.removeItem('hcl_active_room_id')
+    sessionStorage.removeItem('hcl_active_room_code')
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getStoredToken(): string {
+  return getStoredSessionToken()
 }
 
 /**
@@ -71,12 +120,17 @@ function persistIdentity(data: {
   } catch {
     // Storage unavailable (private mode): the in-memory socket still works.
   }
+  if (socket) {
+    const handshake = buildHandshake(data.session_token)
+    socket.auth = handshake ?? {}
+    socket.io.opts.query = handshake ?? {}
+  }
 }
 
 /**
  * Mobile browsers freeze timers and can leave a socket "connected" long after
- * the server dropped it. When the page comes back, reopen the transport
- * immediately instead of waiting for the next throttled reconnect attempt.
+ * the server dropped it. When the page comes back, resume the transport
+ * without tearing down an active reconnect attempt or healthy socket.
  */
 function bindLifecycleWake(s: Socket): void {
   if (typeof window === 'undefined') return
@@ -85,7 +139,14 @@ function bindLifecycleWake(s: Socket): void {
   const wake = () => {
     if (document.visibilityState === 'hidden') return
     if (navigator.onLine === false) return
-    if (!s.connected) hardRestart(s)
+    if (!s.connected) {
+      const handshake = buildHandshake()
+      s.auth = handshake ?? {}
+      s.io.opts.query = handshake ?? {}
+      if (!s.active) {
+        s.connect()
+      }
+    }
   }
 
   lifecycleWake = wake
@@ -145,14 +206,22 @@ export function connectSocket(sessionToken?: string): Socket {
 }
 
 /**
- * Force a fresh transport handshake. Used by the "Refresh Connection" action
- * and by the heartbeat watchdog when the socket looks connected but silent.
- * A full manager restart is required: closing only the engine can leave the
- * manager thinking it is already reconnecting, so the socket never heals.
+ * Ensure the socket connection is active, refreshing auth credentials first.
+ * Pass `force = true` only for an explicit manual refresh or a confirmed dead
+ * half-open socket; normal reconnects never tear down an active handshake.
  */
-export function reconnectSocket(): Socket | null {
+export function reconnectSocket(force = false): Socket | null {
   if (!socket) return null
-  hardRestart(socket)
+  if (force) {
+    hardRestart(socket)
+    return socket
+  }
+  const handshake = buildHandshake()
+  socket.auth = handshake ?? {}
+  socket.io.opts.query = handshake ?? {}
+  if (!socket.connected && !socket.active) {
+    socket.connect()
+  }
   return socket
 }
 

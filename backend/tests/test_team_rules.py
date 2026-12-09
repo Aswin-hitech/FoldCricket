@@ -73,9 +73,24 @@ def test_team_batting_order_captain_selection_and_all_out():
     other_bat = p2 if batting_team == "A" else p4
     other_bowl = p4 if batting_team == "A" else p2
 
-    # Bowling captain selects opening bowler
+    # Bowling captain selects opening bowler; batting captain selects opening batter
+    assert match.active_batter_id is None
+    assert match.active_bowler_id is None
+    assert match.delivery_deadline is None
+
     room_service.select_bowler(room, captain_bowl, captain_bowl.id)
     assert match.active_bowler_id == captain_bowl.id
+    # Timer must wait until opening batter is also decided
+    assert match.delivery_deadline is None
+
+    # Non-captain on batting team cannot pick opening batter
+    with pytest.raises(PermissionError):
+        room_service.select_batter(room, other_bat, captain_bat.id)
+
+    # Batting captain decides who bats first
+    room_service.select_batter(room, captain_bat, captain_bat.id)
+    assert match.active_batter_id == captain_bat.id
+    assert match.delivery_deadline is not None
 
     # Batter 1 gets OUT on delivery 1 (both pick 4)
     active_b1_id = match.active_batter_id
@@ -118,3 +133,68 @@ def test_team_batting_order_captain_selection_and_all_out():
     assert (match.is_all_out_a if batting_team == "A" else match.is_all_out_b) is True
     # All out declared and 1st innings ended
     assert match.phase == InningsPhase.SECOND
+
+
+def test_team_second_innings_also_lets_batting_team_choose_opener():
+    p1, _ = room_service.create_or_restore_player("CaptA", None)
+    p2, _ = room_service.create_or_restore_player("BatA2", None)
+    p3, _ = room_service.create_or_restore_player("CaptB", None)
+    p4, _ = room_service.create_or_restore_player("BatB2", None)
+
+    room, _ = room_service.create_room(p1, "TEAM", overs=1, wickets=1)
+    for p in (p2, p3, p4):
+        room_service.join_room(p, room.join_code)
+    room_service.assign_team(room, p1, p1.id, "A")
+    room_service.assign_team(room, p1, p2.id, "A")
+    room_service.assign_team(room, p1, p3.id, "B")
+    room_service.assign_team(room, p1, p4.id, "B")
+
+    m1 = repo.get_membership(room.id, p1.id)
+    m1.is_captain = True
+    repo.save_membership(m1)
+    m3 = repo.get_membership(room.id, p3.id)
+    m3.is_captain = True
+    repo.save_membership(m3)
+
+    for p in (p1, p2, p3, p4):
+        room_service.ack_rules(room, p)
+        room_service.set_ready(room, p, True)
+
+    room_service.start_toss(room, p1)
+    room_service.call_toss(room, p3, "HEADS")
+    winner = p1 if room.toss["winner_id"] == p1.id else p3
+    match = room_service.decide_toss(room, winner, "BAT")
+    for m in repo.get_room_members(room.id):
+        room, match, _ = room_service.confirm_first_ball_ready(room, repo.get_player(m.player_id))
+
+    first_bat_team = match.batting_team
+    first_bat_capt = p1 if first_bat_team == "A" else p3
+    first_bat_second = p2 if first_bat_team == "A" else p4
+    first_bowl_capt = p3 if first_bat_team == "A" else p1
+
+    # Batting team chooses non-captain second player to bat first
+    room_service.select_batter(room, first_bat_capt, first_bat_second.id)
+    room_service.select_bowler(room, first_bowl_capt, first_bowl_capt.id)
+    assert match.active_batter_id == first_bat_second.id
+
+    # Quick wicket ends 1st innings
+    room_service.submit_pick(room, first_bat_second, 5)
+    match, _ = room_service.submit_pick(room, first_bowl_capt, 5)
+    assert room.status == RoomStatus.INNINGS_BREAK
+
+    # Start 2nd innings -> new batting team also gets to choose their opener
+    room, match = room_service.start_second_innings(room)
+    assert match.active_batter_id is None
+    assert match.active_bowler_id is None
+    assert match.delivery_deadline is None
+
+    second_bat_team = match.batting_team
+    second_bat_capt = p1 if second_bat_team == "A" else p3
+    second_bat_second = p2 if second_bat_team == "A" else p4
+    second_bowl_capt = p3 if second_bat_team == "A" else p1
+
+    room_service.select_batter(room, second_bat_capt, second_bat_second.id)
+    assert match.active_batter_id == second_bat_second.id
+    assert match.delivery_deadline is None
+    room_service.select_bowler(room, second_bowl_capt, second_bowl_capt.id)
+    assert match.delivery_deadline is not None

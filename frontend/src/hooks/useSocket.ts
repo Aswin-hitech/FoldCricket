@@ -4,7 +4,13 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { connectSocket, disconnectSocket, reconnectSocket } from '../services/socket'
+import {
+  clearActiveRoom,
+  connectSocket,
+  getStoredSessionToken,
+  reconnectSocket,
+  saveActiveRoom,
+} from '../services/socket'
 import { getAccountToken } from '../services/accounts'
 import type {
   AllOutInfo,
@@ -60,6 +66,8 @@ interface UseSocketReturn {
   superOverInfo: SuperOverInfo | null
   clearSuperOverInfo: () => void
   lastError: string | null
+  roomError: string | null
+  clearRoomError: () => void
   pingLatency: number | null
   voiceStates: Record<string, { is_speaking: boolean; is_muted: boolean; player_name: string }>
   pausedInfo: PausedInfo | null
@@ -130,6 +138,7 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
   const [allOutInfo, setAllOutInfo] = useState<AllOutInfo | null>(null)
   const [superOverInfo, setSuperOverInfo] = useState<SuperOverInfo | null>(null)
   const [lastError, setLastError] = useState<string | null>(null)
+  const [roomError, setRoomError] = useState<string | null>(null)
   const [pingLatency, setPingLatency] = useState<number | null>(null)
   const [voiceStates, setVoiceStates] = useState<Record<string, { is_speaking: boolean; is_muted: boolean; player_name: string }>>({})
   const [pausedInfo, setPausedInfo] = useState<PausedInfo | null>(null)
@@ -174,10 +183,11 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
       setStatus('connected')
     }
 
-    const sessionTokenNow = () =>
-      (typeof window !== 'undefined' ? localStorage.getItem('hcl_session') || '' : '') ||
-      sessionToken ||
-      ''
+    const sessionTokenNow = () => getStoredSessionToken() || sessionToken || ''
+
+    const onAnyPacket = () => {
+      lastServerPacketAt = Date.now()
+    }
 
     const onConnect = () => {
       everConnected = true
@@ -217,14 +227,25 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
       setPingLatency(null)
     }
     const onOnline = () => {
-      if (!s.connected) reconnectSocket()
-      else s.emit('ping_check', Date.now())
+      if (!s.connected) {
+        reconnectSocket(false)
+      } else {
+        s.emit('ping_check', Date.now())
+        if (activeRoomIdRef.current) {
+          s.emit('room:sync', {
+            room_id: activeRoomIdRef.current,
+            session_token: sessionTokenNow(),
+            ...accountField(),
+          })
+        }
+      }
     }
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return
       if (navigator.onLine === false) return
+      lastServerPacketAt = Date.now()
       if (!s.connected) {
-        reconnectSocket()
+        reconnectSocket(false)
         return
       }
       s.emit('ping_check', Date.now())
@@ -241,6 +262,10 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
       lastServerPacketAt = Date.now()
       if (activeRoomIdRef.current && data?.room?.id && data.room.id !== activeRoomIdRef.current) {
         return // snapshot for a room this page is not displaying
+      }
+      setRoomError(null)
+      if (data?.room?.id && data?.room?.status !== 'MATCH_COMPLETE') {
+        saveActiveRoom(data.room.id, data.room.join_code)
       }
 
       // Clock sync: derive offset from the server timestamp shipped with every snapshot
@@ -309,6 +334,13 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
     const onRoomJoined = (data: { success: boolean; error?: string }) => {
       if (!data.success) setLastError(data.error || 'unknown_error')
     }
+    const onRoomError = (data: { success?: boolean; error?: string }) => {
+      const err = data?.error || 'room_error'
+      setRoomError(err)
+      if (err === 'room_not_found' || err === 'not_in_room') {
+        clearActiveRoom()
+      }
+    }
     const onPongAck = (sentTime: number) => {
       lastServerPacketAt = Date.now()
       // A short blip (tab sleep, Wi-Fi switch) can raise `offline`/`error`
@@ -371,8 +403,18 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
       if (!data?.success && data?.error) setLastError(data.error)
     }
 
-    const onLobbyLeft = (data: LobbyAck) => setLobbyLeft(data)
-    const onLobbyRemoved = (data: LobbyRemovedNotice) => setLobbyRemoved(data)
+    const onLobbyLeft = (data: LobbyAck) => {
+      if (data?.success) {
+        clearActiveRoom()
+        activeRoomIdRef.current = null
+      }
+      setLobbyLeft(data)
+    }
+    const onLobbyRemoved = (data: LobbyRemovedNotice) => {
+      clearActiveRoom()
+      activeRoomIdRef.current = null
+      setLobbyRemoved(data)
+    }
     const onLobbyRemoveAck = (data: LobbyAck) => setLobbyRemoveAck(data)
     const onPlayerRenamed = (data: { success: boolean; error?: string; display_name?: string }) => {
       setRenameAck(data)
@@ -474,10 +516,12 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
       if (!data?.success) setVideoCallError(data?.error || 'call_failed')
     }
 
+    s.onAny(onAnyPacket)
     s.on('connect', onConnect)
     s.on('disconnect', onDisconnect)
     s.on('connect_error', onConnectError)
     s.on('room:snapshot', onSnapshot)
+    s.on('room:error', onRoomError)
     s.on('chat:message', onChatMessage)
     s.on('delivery:reveal', onDeliveryReveal)
     s.on('innings:break', onInningsBreak)
@@ -537,20 +581,27 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
       if (document.visibilityState === 'hidden') return
       if (navigator.onLine === false) return
       if (!s.connected) {
-        // Before the first successful handshake, socket.io handles retries.
-        if (!everConnected) return
         if (downSince === null) {
           downSince = Date.now()
           return
         }
-        if (Date.now() - downSince < 10000) return
+        if (!s.active) {
+          reconnectSocket(false)
+          return
+        }
+        if (!everConnected) return
+        if (Date.now() - downSince < 25000) return
         downSince = Date.now()
-        reconnectSocket()
+        reconnectSocket(true)
         return
       }
-      if (Date.now() - lastServerPacketAt < 12000) return
-      lastServerPacketAt = Date.now()
-      reconnectSocket()
+      const silentMs = Date.now() - lastServerPacketAt
+      if (silentMs >= 22000) {
+        lastServerPacketAt = Date.now()
+        reconnectSocket(true)
+      } else if (silentMs >= 10000) {
+        s.emit('ping_check', Date.now())
+      }
     }, 4000)
 
     return () => {
@@ -560,12 +611,15 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
       window.removeEventListener('offline', onOffline)
       window.removeEventListener('pageshow', onVisible)
       document.removeEventListener('visibilitychange', onVisible)
+      s.offAny(onAnyPacket)
       s.off('connect', onConnect)
       s.off('disconnect', onDisconnect)
       s.off('connect_error', onConnectError)
       s.off('room:snapshot', onSnapshot)
+      s.off('room:error', onRoomError)
       s.off('chat:message', onChatMessage)
       s.off('delivery:reveal', onDeliveryReveal)
+      s.off('innings:break', onInningsBreak)
       s.off('match:finished', onMatchFinished)
       s.off('match:all_out', onAllOut)
       s.off('match:super_over', onSuperOver)
@@ -606,12 +660,12 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
   }, [])
 
   const createRoom = useCallback((mode: string, overs: number) => {
-    const token = localStorage.getItem('hcl_session') || sessionToken || ''
+    const token = getStoredSessionToken() || sessionToken || ''
     socketRef.current.emit('room:create', { mode, overs, session_token: token, ...accountField() })
   }, [sessionToken])
 
   const joinRoom = useCallback((joinCode: string, asSpectator = false) => {
-    const token = localStorage.getItem('hcl_session') || sessionToken || ''
+    const token = getStoredSessionToken() || sessionToken || ''
     socketRef.current.emit('room:join', {
       join_code: joinCode,
       session_token: token,
@@ -622,7 +676,14 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
 
   const syncRoom = useCallback((roomId: string) => {
     activeRoomIdRef.current = roomId
-    const token = localStorage.getItem('hcl_session') || sessionToken || ''
+    if (!socketRef.current.connected) {
+      // onConnect emits player:restore + room:sync as soon as the socket connects.
+      if (!socketRef.current.active) {
+        reconnectSocket(false)
+      }
+      return
+    }
+    const token = getStoredSessionToken() || sessionToken || ''
     socketRef.current.emit('room:sync', {
       room_id: roomId,
       session_token: token,
@@ -633,7 +694,7 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
   // Force a fresh transport handshake (manual "Refresh Connection", or healing
   // a socket that reports connected but receives nothing).
   const reconnect = useCallback(() => {
-    reconnectSocket()
+    reconnectSocket(true)
   }, [])
 
   const startMatch = useCallback((roomId: string) => {
@@ -793,6 +854,8 @@ export function useSocket(sessionToken?: string): UseSocketReturn {
     superOverInfo,
     clearSuperOverInfo: useCallback(() => setSuperOverInfo(null), []),
     lastError,
+    roomError,
+    clearRoomError: useCallback(() => setRoomError(null), []),
     pingLatency,
     voiceStates,
     pausedInfo,

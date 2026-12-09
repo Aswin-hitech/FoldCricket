@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { connectSocket } from '../../services/socket'
+import { connectSocket, getActiveRoom, getStoredSessionToken, saveActiveRoom } from '../../services/socket'
 import { ThemeToggle } from '../../context/ThemeContext'
 import { useAuth } from '../../context/AuthContext'
 import { logClientSession } from '../../services/telemetry'
@@ -65,7 +65,13 @@ export default function LandingPage() {
 
   const { status, pingLatency } = useSocket()
   const [tab, setTab] = useState<Tab>(invitedCode ? 'join' : 'create')
-  const [displayName, setDisplayName] = useState('')
+  const [displayName, setDisplayName] = useState(() => {
+    try {
+      return localStorage.getItem('hcl_display_name') || ''
+    } catch {
+      return ''
+    }
+  })
   const [joinCode, setJoinCode] = useState(invitedCode ? invitedCode.toUpperCase() : '')
   const [mode, setMode] = useState<'SOLO' | 'TEAM'>('SOLO')
   const [overs, setOvers] = useState(2)
@@ -73,6 +79,7 @@ export default function LandingPage() {
   const [joinAsSpectator, setJoinAsSpectator] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [rejoinRoom, setRejoinRoom] = useState<{ roomId: string; joinCode: string } | null>(null)
 
   // Pre-fill join code if invited via link
   useEffect(() => {
@@ -81,6 +88,31 @@ export default function LandingPage() {
       setJoinCode(invitedCode.toUpperCase())
     }
   }, [invitedCode])
+
+  // If the player already has an active room they never left, verify it with
+  // the server: auto-return when re-opening that exact invite link, or offer a
+  // one-tap Return to Room card on the home page.
+  useEffect(() => {
+    const active = getActiveRoom()
+    const token = getStoredSessionToken()
+    if (!active?.roomId || !token) return
+    let cancelled = false
+    const backendUrl = (import.meta.env.VITE_BACKEND_URL || '').trim().replace(/\/+$/, '')
+    fetch(`${backendUrl}/api/rooms/${encodeURIComponent(active.roomId)}`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (cancelled || !data || data.status === 'MATCH_COMPLETE') return
+        if (invitedCode && data.join_code && data.join_code.toUpperCase() === invitedCode.toUpperCase()) {
+          navigate(`/room/${active.roomId}`, { replace: true })
+          return
+        }
+        setRejoinRoom({ roomId: active.roomId, joinCode: data.join_code || active.joinCode })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [invitedCode, navigate])
 
   // Signed-in players start with their profile name already filled in.
   useEffect(() => {
@@ -109,6 +141,7 @@ export default function LandingPage() {
         overs,
         wickets,
       })
+      saveActiveRoom(roomId)
       logClientSession('create_room', { mode, overs, wickets, instant: true })
       navigate(`/room/${roomId}`)
     } catch (err) {
@@ -128,12 +161,57 @@ export default function LandingPage() {
     }
 
     setLoading(true)
-    const sessionToken = localStorage.getItem('hcl_session') || undefined
+    const sessionToken = getStoredSessionToken() || undefined
     const accountToken = getAccountToken() || undefined
     const socket = connectSocket(sessionToken)
+    let settled = false
+    const timeoutId = setTimeout(() => {
+      if (settled) return
+      settled = true
+      socket.off('player:registered', onRegistered)
+      socket.off('room:created', onCreated)
+      socket.off('room:joined', onJoined)
+      setLoading(false)
+      setError('Connection timed out. Please check your internet and try again.')
+    }, 15000)
 
-    socket.once('player:registered', (data: { success: boolean; player_id: string; session_token: string; error?: string }) => {
+    const onCreated = (roomData: { success: boolean; room_id?: string; join_code?: string; error?: string }) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timeoutId)
+      setLoading(false)
+      if (!roomData.success || !roomData.room_id) {
+        setError(roomData.error || 'Failed to create room')
+        return
+      }
+      saveActiveRoom(roomData.room_id, roomData.join_code)
+      navigate(`/room/${roomData.room_id}`)
+    }
+
+    const onJoined = (roomData: { success: boolean; room_id?: string; join_code?: string; error?: string }) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timeoutId)
+      setLoading(false)
+      if (!roomData.success || !roomData.room_id) {
+        if (roomData.error === 'game_in_progress' && !joinAsSpectator) {
+          setError('This match is already live. Tick “Join as spectator” to watch it.')
+        } else if (roomData.error === 'room_full' && !joinAsSpectator) {
+          setError('This room is full. Tick “Join as spectator” to watch instead.')
+        } else {
+          setError(roomData.error || 'Failed to join room')
+        }
+        return
+      }
+      saveActiveRoom(roomData.room_id, roomData.join_code || joinCode.trim().toUpperCase())
+      navigate(`/room/${roomData.room_id}`)
+    }
+
+    const onRegistered = (data: { success: boolean; player_id: string; session_token: string; error?: string }) => {
+      if (settled) return
       if (!data.success) {
+        settled = true
+        clearTimeout(timeoutId)
         setError(data.error || 'Registration failed')
         setLoading(false)
         return
@@ -144,14 +222,7 @@ export default function LandingPage() {
       localStorage.setItem('hcl_display_name', name)
 
       if (tab === 'create') {
-        socket.once('room:created', (roomData: { success: boolean; room_id?: string; join_code?: string; error?: string }) => {
-          setLoading(false)
-          if (!roomData.success) {
-            setError(roomData.error || 'Failed to create room')
-            return
-          }
-          navigate(`/room/${roomData.room_id}`)
-        })
+        socket.once('room:created', onCreated)
         logClientSession('create_room', { mode, overs, wickets, display_name: name })
         socket.emit('room:create', {
           mode,
@@ -163,24 +234,13 @@ export default function LandingPage() {
       } else {
         const code = joinCode.trim().toUpperCase()
         if (!code) {
+          settled = true
+          clearTimeout(timeoutId)
           setError('Enter a join code.')
           setLoading(false)
           return
         }
-        socket.once('room:joined', (roomData: { success: boolean; room_id?: string; error?: string }) => {
-          setLoading(false)
-          if (!roomData.success) {
-            if (roomData.error === 'game_in_progress' && !joinAsSpectator) {
-              setError('This match is already live. Tick “Join as spectator” to watch it.')
-            } else if (roomData.error === 'room_full' && !joinAsSpectator) {
-              setError('This room is full. Tick “Join as spectator” to watch instead.')
-            } else {
-              setError(roomData.error || 'Failed to join room')
-            }
-            return
-          }
-          navigate(`/room/${roomData.room_id}`)
-        })
+        socket.once('room:joined', onJoined)
         logClientSession('join_room', {
           join_code: code,
           display_name: name,
@@ -193,7 +253,9 @@ export default function LandingPage() {
           ...(accountToken ? { account_token: accountToken } : {}),
         })
       }
-    })
+    }
+
+    socket.once('player:registered', onRegistered)
 
     // Register player
     socket.emit('player:register', {
@@ -296,6 +358,22 @@ export default function LandingPage() {
                     disabled={loading}
                   >
                     {loading ? <span className={styles.spinner} /> : 'Start now'}
+                  </button>
+                </div>
+              )}
+
+              {rejoinRoom && !invitedCode && (
+                <div className={styles.invitedBanner} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>
+                    Active room <strong>{rejoinRoom.joinCode || 'in progress'}</strong> is still open.
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ padding: '6px 12px', fontSize: '0.8rem', flexShrink: 0 }}
+                    onClick={() => navigate(`/room/${rejoinRoom.roomId}`)}
+                  >
+                    Return to Room
                   </button>
                 </div>
               )}

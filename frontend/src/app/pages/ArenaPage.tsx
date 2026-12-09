@@ -14,6 +14,7 @@ import React, { useEffect, useRef, useState, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useSocket } from '../../hooks/useSocket'
 import { useNetworkQuality } from '../../hooks/useNetworkQuality'
+import { clearActiveRoom, getStoredSessionToken } from '../../services/socket'
 import { ThemeToggle } from '../../context/ThemeContext'
 import { sound } from '../../services/sound'
 import { vibration } from '../../services/vibration'
@@ -75,11 +76,12 @@ const LOBBY_ROOM_STATUSES = new Set(['WAITING_FOR_PLAYERS', 'LOBBY_READY', 'RULE
 export default function ArenaPage() {
   const { roomId } = useParams<{ roomId: string }>()
   const navigate = useNavigate()
-  const sessionToken = localStorage.getItem('hcl_session') || undefined
+  const sessionToken = getStoredSessionToken() || undefined
 
   const {
     status,
     snapshot,
+    roomError,
     chatMessages,
     lastReveal,
     inningsBreak,
@@ -91,6 +93,7 @@ export default function ArenaPage() {
     voiceStates,
     pausedInfo,
     syncRoom,
+    reconnect,
     selectBowler,
     selectBatter,
     submitPick,
@@ -269,6 +272,14 @@ export default function ArenaPage() {
     battingMembers.length > 1
   )
 
+  const isOpeningBatterSelect = Boolean(
+    needsBatterSelect &&
+    match &&
+    match.current_over === 0 &&
+    match.current_ball === 0 &&
+    dismissedBatters.length === 0
+  )
+
   // Innings Break state & server-authoritative countdown synchronization
   const isInningsBreak =
     snapshot?.room?.status === 'INNINGS_BREAK' ||
@@ -400,12 +411,12 @@ export default function ArenaPage() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [match, isSpectator])
 
-  // Sync room on mount
+  // Sync room on mount & when connection recovers
   useEffect(() => {
-    if (roomId) {
+    if (roomId && (status === 'connected' || !snapshot)) {
       syncRoom(roomId)
     }
-  }, [roomId, syncRoom, status])
+  }, [roomId, syncRoom, status, snapshot])
 
   // Screen selection follows the authoritative snapshot, not a single event. A
   // missed `match:finished` or a rematch started by another player must still
@@ -467,10 +478,10 @@ export default function ArenaPage() {
     }
   }, [match?.id, match?.phase, match?.overs, match?.wickets, match?.batting_team, match?.team_a_wicket_limit, match?.team_b_wicket_limit])
 
-  // Auto-dismiss funny heat quote banner
+  // Auto-dismiss funny heat quote popup (2s reveal + 2.8s quote popup)
   useEffect(() => {
     if (!heatQuote) return
-    const timer = setTimeout(() => setHeatQuote(null), 4500)
+    const timer = setTimeout(() => setHeatQuote(null), 4800)
     return () => clearTimeout(timer)
   }, [heatQuote])
 
@@ -543,6 +554,8 @@ export default function ArenaPage() {
               usedTemplates: qState.usedTemplates,
             }),
           )
+        } else {
+          setHeatQuote(null)
         }
       }
 
@@ -560,7 +573,7 @@ export default function ArenaPage() {
   // Fixed Live Countdown Timer: Syncs UTC deadline cleanly across all timezones
   useEffect(() => {
     if (countdownRef.current) clearInterval(countdownRef.current)
-    if (!match?.delivery_deadline || !match?.active_bowler_id || isPaused) {
+    if (!match?.delivery_deadline || !match?.active_batter_id || !match?.active_bowler_id || isPaused) {
       setCountdown(null)
       return
     }
@@ -785,10 +798,14 @@ export default function ArenaPage() {
         ? Boolean(currentDelivery?.bowler_submitted)
         : false
     setPickSubmitted(serverSaysSubmitted)
+    if (serverSaysSubmitted && currentDelivery?.my_pick != null) {
+      setSelectedPick(currentDelivery.my_pick)
+    }
     if (!isActivePlayer) setSelectedPick(null)
   }, [
     currentDelivery?.batter_submitted,
     currentDelivery?.bowler_submitted,
+    currentDelivery?.my_pick,
     isActiveBatter,
     isActiveBowler,
     isActivePlayer,
@@ -938,15 +955,47 @@ export default function ArenaPage() {
 
   if (!match) {
     // Redirects for lobby/completed rooms are handled by the snapshot effect
-    // above; this is only the brief gap before the first authoritative state.
+    // above; this handles loading/reconnecting or an expired/missing room.
+    const isTerminalRoomError =
+      roomError === 'room_not_found' ||
+      roomError === 'not_in_room' ||
+      roomError === 'not_authenticated'
+    if (isTerminalRoomError) {
+      return (
+        <div className={styles.centered}>
+          <p style={{ fontWeight: 700, fontSize: '1.05rem' }}>
+            {roomError === 'room_not_found'
+              ? 'This match room no longer exists.'
+              : roomError === 'not_in_room'
+              ? 'You are not a member of this room.'
+              : 'Session expired. Rejoin with the room link or code.'}
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => navigate('/', { replace: true })}
+          >
+            Back to Home
+          </button>
+        </div>
+      )
+    }
     return (
       <div className={styles.centered}>
         <div className={styles.loader} />
-        <p>Loading arena broadcast…</p>
+        <p>
+          {status === 'disconnected' || status === 'error'
+            ? 'Connection interrupted — reconnecting to your match…'
+            : 'Loading arena broadcast…'}
+        </p>
         <button
           type="button"
           className="btn btn-secondary"
-          onClick={() => roomId && syncRoom(roomId)}
+          onClick={() => {
+            if (!roomId) return
+            reconnect()
+            syncRoom(roomId)
+          }}
         >
           <RefreshIcon size={15} />
           <span>Refresh Connection</span>
@@ -1205,29 +1254,6 @@ export default function ArenaPage() {
           C. Main Responsive Broadcast Dashboard Grid
           ============================================================ */}
       <main className={styles.dashboardContainer}>
-        {/* Funny Innings Heat / Banter Quote */}
-        {heatQuote && (
-          <div className={styles.heatQuoteBanner} data-target={heatQuote.target} role="status" aria-live="polite">
-            <span className={styles.heatQuoteIcon}>
-              <ZapIcon size={16} />
-            </span>
-            <div className={styles.heatQuoteBody}>
-              <span className={styles.heatQuoteTag}>
-                {heatQuote.target === 'BATTER' ? 'BATTER ROAST' : 'BOWLER ROAST'}
-              </span>
-              <p className={styles.heatQuoteText}>{heatQuote.text}</p>
-            </div>
-            <button
-              type="button"
-              className={styles.heatQuoteClose}
-              onClick={() => setHeatQuote(null)}
-              aria-label="Dismiss quote"
-            >
-              <XIcon size={14} />
-            </button>
-          </div>
-        )}
-
         {/* Second Innings Authoritative Chase Status Banner */}
         {isChasing && chaseTarget > 0 && !match.winner && (
           <div className={styles.chaseStatusBanner} role="status">
@@ -1353,6 +1379,7 @@ export default function ArenaPage() {
           <div className={pitchCardClass}>
             <PitchAnimation
               reveal={revealAnimation}
+              heatQuote={revealAnimation ? null : heatQuote}
               countdown={countdown}
               hasBowler={Boolean(match.active_bowler_id)}
               isBatterSubmitted={Boolean(currentDelivery?.batter_submitted)}
@@ -1361,8 +1388,8 @@ export default function ArenaPage() {
               currentBall={match.current_ball}
               totalOvers={match.overs}
               recentBalls={currentOverBalls}
-              activeBatterName={activeBatter?.player.display_name || 'Batter'}
-              activeBowlerName={activeBowler?.player.display_name || 'Bowler'}
+              activeBatterName={activeBatter?.player.display_name || (needsBatterSelect ? 'Awaiting Batter' : 'Batter')}
+              activeBowlerName={activeBowler?.player.display_name || (needsBowlerSelect || isOverComplete ? 'Awaiting Bowler' : 'Bowler')}
               isOverComplete={isOverComplete}
               bowlingCaptainName={bowlingCaptain?.player.display_name}
               isCaptainOrHost={canSelectBowler}
@@ -1611,7 +1638,7 @@ export default function ArenaPage() {
                 </div>
               )}
 
-              {isActivePlayer && match.active_bowler_id && !awaitingFirstBall ? (
+              {isActivePlayer && match.active_batter_id && match.active_bowler_id && !awaitingFirstBall ? (
                 <>
                   <div className={styles.deliveryCardsRow}>
                     {[1, 2, 3, 4, 5, 6].map(n => (
@@ -1653,18 +1680,26 @@ export default function ArenaPage() {
                   ) : needsBatterSelect ? (
                     isBattingCaptain ? (
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                        <span>Batter dismissed! You are the batting captain.</span>
+                        <span>
+                          {isOpeningBatterSelect
+                            ? 'Choose who will bat first!'
+                            : 'Batter dismissed! You are the batting captain.'}
+                        </span>
                         <button
                           type="button"
                           className="btn btn-primary"
                           style={{ padding: '7px 16px', fontSize: '0.86rem' }}
                           onClick={() => setShowBatterModal(true)}
                         >
-                          <CricketBatIcon size={15} /> Select Next Batter
+                          <CricketBatIcon size={15} /> {isOpeningBatterSelect ? 'Select Opening Batter' : 'Select Next Batter'}
                         </button>
                       </div>
                     ) : (
-                      <span>Batter dismissed — waiting for Captain ({battingCaptain?.player.display_name}) to select next batter…</span>
+                      <span>
+                        {isOpeningBatterSelect
+                          ? `Waiting for ${battingCaptain?.player.display_name || 'Batting Team'} to choose who bats first…`
+                          : `Batter dismissed — waiting for Captain (${battingCaptain?.player.display_name}) to select next batter…`}
+                      </span>
                     )
                   ) : needsBowlerSelect ? (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
@@ -1866,14 +1901,16 @@ export default function ArenaPage() {
           Captain Batter Selection Modal
           ============================================================ */}
       {(showBatterModal || (needsBatterSelect && isBattingCaptain && !match.active_batter_id && !revealAnimation)) && (
-        <div className={styles.bowlerModalOverlay} role="dialog" aria-modal aria-label="Select Next Batter">
+        <div className={styles.bowlerModalOverlay} role="dialog" aria-modal aria-label={isOpeningBatterSelect ? 'Select Opening Batter' : 'Select Next Batter'}>
           <div className={styles.bowlerModalCard}>
             <span className={styles.modalEmblem}><CricketBatIcon size={26} /></span>
             <h3 className={styles.bowlerModalTitle}>
-              Select Next Batter
+              {isOpeningBatterSelect ? 'Select Opening Batter' : 'Select Next Batter'}
             </h3>
             <p className={styles.bowlerModalDesc}>
-              As batting team captain, select an eligible player from your roster to bat:
+              {isOpeningBatterSelect
+                ? 'Choose which player from your batting team will bat first:'
+                : 'As batting team captain, select an eligible player from your roster to bat:'}
             </p>
             <div className={styles.bowlerModalList}>
               {eligibleBatters.map(m => (
@@ -2166,6 +2203,7 @@ export default function ArenaPage() {
                 style={{ background: '#ef4444', color: '#fff', fontWeight: 700 }}
                 onClick={() => {
                   setShowQuitModal(false)
+                  clearActiveRoom()
                   if (isSpectator && roomId) leaveLobby(roomId)
                   navigate('/')
                 }}

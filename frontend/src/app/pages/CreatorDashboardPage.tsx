@@ -1366,7 +1366,12 @@ const ScoreRecords: React.FC<{ lifetime: LifetimeStats }> = ({ lifetime }) => {
   const team = lifetime.highest_team_score
   const total = lifetime.highest_total
   const biggest = lifetime.biggest_win
-  const closest = lifetime.closest_game
+  const closestList =
+    lifetime.closest_games && lifetime.closest_games.length > 0
+      ? lifetime.closest_games.slice(0, 5)
+      : lifetime.closest_game
+        ? [lifetime.closest_game]
+        : []
 
   const records = [
     {
@@ -1389,15 +1394,9 @@ const ScoreRecords: React.FC<{ lifetime: LifetimeStats }> = ({ lifetime }) => {
       detail: biggest ? `${biggest.winner_name} beat ${biggest.loser_name}` : 'No scorecard yet',
       meta: biggest ? `Room ${biggest.join_code} · ${biggest.mode}` : '',
     },
-    {
-      label: 'Closest game',
-      value: closest ? `${closest.margin} run${closest.margin === 1 ? '' : 's'}` : '—',
-      detail: closest ? `${closest.winner_name} edged ${closest.loser_name}` : 'No scorecard yet',
-      meta: closest ? `Room ${closest.join_code}` : '',
-    },
   ]
 
-  const hasRecords = Boolean(team || total || biggest || closest)
+  const hasRecords = Boolean(team || total || biggest || closestList.length > 0)
   const legacy = lifetime.legacy_games
 
   return (
@@ -1427,6 +1426,38 @@ const ScoreRecords: React.FC<{ lifetime: LifetimeStats }> = ({ lifetime }) => {
               <span className={styles.recordMeta}>{record.meta}</span>
             </div>
           ))}
+
+          <div className={styles.recordRow}>
+            <span className={styles.recordLabel}>Closest victories (by runs · top 5)</span>
+            <span className={styles.recordValue}>
+              {closestList.length > 0
+                ? `${closestList[0].margin} run${closestList[0].margin === 1 ? '' : 's'}`
+                : '—'}
+            </span>
+            {closestList.length === 0 ? (
+              <span className={styles.recordDetail}>No run-margin wins yet</span>
+            ) : (
+              <div className={styles.closestList}>
+                {closestList.map((c, idx) => (
+                  <div key={`${c.join_code}-${c.played_at}-${idx}`} className={styles.closestItem}>
+                    <div className={styles.closestMain}>
+                      <span className={styles.closestRank}>#{idx + 1}</span>
+                      <span className={styles.closestMatch}>
+                        {c.winner_name} beat {c.loser_name}
+                      </span>
+                      <span className={styles.closestMargin}>
+                        {c.margin} run{c.margin === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <span className={styles.recordMeta}>
+                      {c.team_a_runs}/{c.team_a_wickets} vs {c.team_b_runs}/{c.team_b_wickets} · Room{' '}
+                      {c.join_code} · {c.mode}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

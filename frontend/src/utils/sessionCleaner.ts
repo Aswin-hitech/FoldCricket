@@ -19,8 +19,15 @@ const RESIDUAL_STORAGE_KEYS = [
   'hcl_display_name',
   'hcl_room_id',
   'hcl_room_code',
+  'hcl_active_room_id',
+  'hcl_active_room_code',
   'hcl_feedback_submitted',
 ]
+
+function isOnRoomRoute(): boolean {
+  if (typeof window === 'undefined') return false
+  return window.location.pathname.startsWith('/room/')
+}
 
 /**
  * Updates the last recorded activity timestamp to right now.
@@ -39,15 +46,15 @@ export function recordActivity(): void {
  */
 export function isSessionExpired(): boolean {
   if (typeof window === 'undefined') return false
+  if (isOnRoomRoute()) return false
   try {
     const raw = localStorage.getItem(LAST_ACTIVE_KEY)
     if (!raw) {
-      // If there's an existing session token without an activity timestamp, treat as expired
-      const hasSession = Boolean(localStorage.getItem('hcl_session'))
-      return hasSession
+      // Do not expire an existing session solely because the activity key was absent
+      return false
     }
     const lastActive = parseInt(raw, 10)
-    if (isNaN(lastActive)) return true
+    if (isNaN(lastActive)) return false
     return Date.now() - lastActive > SESSION_MAX_AGE_MS
   } catch {
     return false

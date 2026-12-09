@@ -3,14 +3,18 @@
  * and automatic/manual return to landing page.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useSocket } from '../../hooks/useSocket'
+import { clearActiveRoom, getStoredSessionToken } from '../../services/socket'
 import { ThemeToggle } from '../../context/ThemeContext'
 import { Footer } from '../components/Footer'
 import { CelebrationEffects } from '../components/CelebrationEffects'
 import { ScorecardView } from '../components/ScorecardView'
+import { MatchCharts } from '../components/MatchCharts'
 import { buildMatchScorecard } from '../../utils/scorecard'
+import { buildMatchChartData } from '../../utils/matchCharts'
+import { downloadMatchScorecardPdf } from '../../utils/scorecardPdf'
 import { FirstGameFeedbackModal } from '../components/FirstGameFeedbackModal'
 import {
   AlertIcon,
@@ -18,6 +22,7 @@ import {
   ClipboardIcon,
   ClockIcon,
   CricketBatIcon,
+  DownloadIcon,
   EyeIcon,
   HomeIcon,
   RefreshIcon,
@@ -32,7 +37,7 @@ import styles from './ResultPage.module.css'
 export default function ResultPage() {
   const { roomId } = useParams<{ roomId: string }>()
   const navigate = useNavigate()
-  const sessionToken = localStorage.getItem('hcl_session') || undefined
+  const sessionToken = getStoredSessionToken() || undefined
   const { snapshot, syncRoom, rematchRoom, updateVoiceState } = useSocket(sessionToken)
   const myPlayerId = snapshot?.self_player_id || localStorage.getItem('hcl_player_id') || ''
 
@@ -82,9 +87,32 @@ export default function ResultPage() {
   const teamBTotal = match?.team_b_runs ?? 0
   const winner = match?.winner
 
-  const scorecard = match
-    ? buildMatchScorecard(match, members, snapshot?.recent_deliveries ?? [])
-    : null
+  const scorecard = useMemo(
+    () =>
+      match
+        ? buildMatchScorecard(match, members, snapshot?.recent_deliveries ?? [])
+        : null,
+    [match, members, snapshot?.recent_deliveries],
+  )
+
+  const chartData = useMemo(
+    () =>
+      match
+        ? buildMatchChartData(match, members, snapshot?.recent_deliveries ?? [])
+        : null,
+    [match, members, snapshot?.recent_deliveries],
+  )
+
+  function handleDownloadPdf() {
+    if (!scorecard || !chartData) return
+    sound.playClick()
+    downloadMatchScorecardPdf({
+      scorecard,
+      charts: chartData,
+      joinCode: snapshot?.room?.join_code,
+      overs: match?.overs,
+    })
+  }
 
   const isTie = winner === 'TIE'
   const isWin = !!myTeam && winner === myTeam
@@ -112,6 +140,7 @@ export default function ResultPage() {
       setCountdown(prev => {
         if (prev <= 1) {
           clearInterval(timer)
+          clearActiveRoom()
           navigate('/')
           return 0
         }
@@ -193,10 +222,15 @@ export default function ResultPage() {
           </div>
         )}
 
-        {/* Full professional scorecard: both teams, Player of the Match, win reason */}
+        {/* Full professional scorecard + match progression charts */}
         {scorecard ? (
           <div className={styles.fullScorecard}>
             <ScorecardView scorecard={scorecard} myTeam={myTeam} />
+            {chartData && (
+              <div style={{ marginTop: '18px' }}>
+                <MatchCharts data={chartData} />
+              </div>
+            )}
           </div>
         ) : (
           <div className={styles.scorecard}>
@@ -243,10 +277,26 @@ export default function ResultPage() {
 
         {/* Actions */}
         <div className={styles.actions}>
-          <button className="btn btn-primary" onClick={() => navigate('/')}>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              clearActiveRoom()
+              navigate('/')
+            }}
+          >
             <HomeIcon size={15} />
             <span>Return to Landing Page ({countdown}s)</span>
           </button>
+          {scorecard && chartData && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={handleDownloadPdf}
+            >
+              <DownloadIcon size={15} />
+              <span>Download PDF (Scorecard &amp; Charts)</span>
+            </button>
+          )}
           {!isSpectator && (
             <button
               className="btn btn-secondary"

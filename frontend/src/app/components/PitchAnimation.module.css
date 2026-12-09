@@ -642,6 +642,43 @@
 }
 .popupRuns .popupTitle { color: #ffffff; }
 
+.popupHeatQuote {
+  background: radial-gradient(circle, rgba(234, 88, 12, 0.94) 0%, rgba(124, 45, 18, 0.97) 100%);
+  border: 3px solid #fb923c;
+  box-shadow: 0 0 36px rgba(249, 115, 22, 0.72), 0 0 14px rgba(251, 146, 60, 0.5);
+  animation: runsPopFade 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  max-width: 340px;
+  padding: 16px 24px;
+  gap: 6px;
+}
+
+.popupHeatQuote[data-target='BATTER'] {
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.94) 0%, rgba(30, 27, 75, 0.97) 100%);
+  border-color: #60a5fa;
+  box-shadow: 0 0 36px rgba(59, 130, 246, 0.72), 0 0 14px rgba(96, 165, 250, 0.5);
+}
+
+.popupHeatTag {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fed7aa;
+}
+
+.popupHeatQuote[data-target='BATTER'] .popupHeatTag {
+  color: #bfdbfe;
+}
+
+.popupHeatText {
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.38;
+  color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+
 .popupBadgeIcon {
   width: 40px;
   height: 40px;
